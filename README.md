@@ -16,6 +16,10 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
 | + UP (0) vasthouden + toets | Subdivision: de noot herhaalt binnen de step |
+| + DOWN vasthouden + toets | Klokeffect, zie hieronder |
+| + FUNCTION + SLIDE | Cutoffbeweging: geen, slide, open, dicht |
+| FUNCTION + ACCENT | LFO op de cutoff: uit, 1, 2 of 4 maten |
+| FUNCTION + TIME MODE | Diepte van de LFO: midden, vol, klein |
 | Noot los, dan UP + toets | Subdivision van de laatst ingevoerde noot |
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + WRITE/NEXT tikken | Per tik 1/16 langer |
@@ -37,7 +41,23 @@ Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triol
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 2 | 3 | 4 | 8 | 12 | 16 | 24 | 32 | 64 | 128 |
 
-Tot en met 16 herhaalt MIDI out mee; daarboven gaat er een lange noot uit. De waarden staan in een ongebruikt deel van de EEPROM (0x2000), los van het patroon. SynthTribe bewaart ze niet.
+Tot en met 16 herhaalt MIDI out mee; daarboven gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
+
+## Cutoffbeweging en LFO
+
+FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 16, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
+
+## Klokeffecten
+
+De chip krijgt het geluid niet binnen. Hij maakt de filterspanning en de toonhoogte met snelle pulsen (25 en 10 kHz), die normaal worden weggefilterd. Een klokeffect zet die pulsen vanuit het kristal op een verhouding van de noot, zodat ze hoorbaar moduleren. De gemiddelde spanning blijft gelijk.
+
+| Doel | Toetsen: verhouding tot de noot |
+|---|---|
+| Uit | C |
+| Filter (wit) | D ½, E 1, F 1½, G 2, A 3, B 4, hoge C 8 |
+| Oscillator (zwart), ook op CV OUT | C# ½, D# 1, F# 2, G# 3, A# 5 |
+
+Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO en klokeffecten niet.
 
 ## Cutoff naar andere synths
 
@@ -86,6 +106,7 @@ node tests/invoer.mjs
 node tests/opslag.mjs
 node tests/midi.mjs
 node tests/subdivisie.mjs
+node tests/modulatie.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
