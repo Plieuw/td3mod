@@ -19,6 +19,9 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define st_note_off   FN(0x08007d90u, void, u32)
 #define st_rand       FN(0x080076fcu, void, void)
 #define st_copy       FN(0x08003060u, void, void)
+#define st_note_leg   FN(0x08007e58u, void, u32, u32)
+#define st_usb_tx     FN(0x080099c0u, void, const u32 *, u32)
+#define st_din_tx     FN(0x08009dd4u, void, const u8 *, u32)
 #define st_save       FN(0x080039fcu, void, void)
 #define st_gpio_init  FN(0x080040e4u, void, void)
 /* stock state */
@@ -32,6 +35,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define PLAYING   M32(0x20000428u)
 #define SEQ_NOTE  M32(0x2000042cu)
 #define TAP       M32(0x2000055cu)
+#define OUT_CH    M8(0x200004bcu)
 #define IS_MO     M8(0x2000056cu)
 #define PAT_A     0x20000d54u
 #define CLIP_A    0x20000ec2u
@@ -51,6 +55,7 @@ struct st {
     u8 in, fresh, open, key, semi, acc, slide, val, len, aud, pos, nidx;
     u8 tm_down, tm_long, tm_taps, applied, midi;
     signed char oct;
+    u8 pend, cc_on, cc_last;
 };
 #define S (*(volatile struct st *)0x20001a40u) /* above the stock stack top (0x20001a20) */
 
@@ -76,7 +81,40 @@ static void cutoff(u8 n)
     PWM = b + (0x1a3fu - b) * v / 127u;
 }
 
+/* Cutoff over MIDI. [0] = value of a step without cutoff, then up to 8 controllers,
+ * bit 7 = inverted (0 is open), 0xff = unused. The web installer rewrites these bytes. */
+#define CC_MAX 8u
+__attribute__((used)) const volatile u8 cc_cfg[1 + CC_MAX] = { 40, 74, 0x80 | 107, 40, 50, 69, 0xff, 0xff, 0xff };
+
+static void cc_out(u8 n)
+{
+    if (!n && !S.cc_on) return; /* nothing sent for patterns without cutoff */
+    u32 base = cc_cfg[0] & 0x7fu, v = n ? ((n - 1u) * CUT_MAX + 6u) / 12u : 0;
+    v = base + (127u - base) * v / 127u;
+    if (S.cc_on && S.cc_last == v) { if (!n) S.cc_on = 0; return; }
+    S.cc_on = n != 0;
+    S.cc_last = (u8)v;
+    u32 pk[CC_MAX], k = 0;
+    u8 din[CC_MAX * 3u], st = 0xb0u | (OUT_CH & 15u);
+    for (u32 i = 1; i <= CC_MAX; i++) {
+        u8 c = cc_cfg[i];
+        if (c == 0xffu) continue;
+        u8 x = (u8)((c & 0x80u) ? 127u - v : v);
+        c &= 0x7fu;
+        pk[k] = 0x0bu | (u32)st << 8 | (u32)c << 16 | (u32)x << 24;
+        din[3u * k] = st; din[3u * k + 1u] = c; din[3u * k + 2u] = x;
+        k++;
+    }
+    if (!k) return;
+    st_usb_tx(pk, k * 4u);
+    st_din_tx(din, k * 3u);
+}
+static void both(u8 n) { cutoff(n); cc_out(n); }
+
 /* ---- hooks called in place of stock calls ---- */
+/* the internal voice has already been triggered here, so its timing is unchanged */
+void hk_note_on(u32 n, u32 vel) { cc_out(S.pend); st_note_on(n, vel); }
+void hk_note_leg(u32 n, u32 vel) { cc_out(S.pend); st_note_leg(n, vel); }
 void hk_boot(void)            /* main(): before any EEPROM access */
 {
     zero((volatile u8 *)&S, sizeof(struct st));
@@ -84,12 +122,14 @@ void hk_boot(void)            /* main(): before any EEPROM access */
 }
 void hk_step_note(u32 note)   /* step player */
 {
-    cutoff(nib(S.cut, SEQ_NOTE));
+    S.pend = nib(S.cut, SEQ_NOTE);
+    cutoff(S.pend);
     st_set_note(note);
 }
 void hk_first_note(u32 note)  /* START */
 {
-    cutoff(nib(S.cut, 0));
+    S.pend = nib(S.cut, 0);
+    cutoff(S.pend);
     st_set_note(note);
 }
 void hk_load(u32 addr, u8 *dst, u32 len) /* working pattern reload */
@@ -140,6 +180,7 @@ static void sound(u32 n, u32 acc, u8 val)
     st_gate_on(0x19);
     if (acc) GPIOB_BC = 8; else GPIOB_BOP = 8;
     S.midi = (u8)(n + 12u);
+    cc_out(val);
     st_note_on(n, acc ? VEL_ACC : 0x50u);
     S.aud = 1;
 }
@@ -150,7 +191,7 @@ static void aud_off(void)
     S.aud = 0;
     st_all_off();
     st_note_off(S.midi);
-    cutoff(0);
+    both(0);
 }
 static void put_cut(u32 n, u8 v)
 {
@@ -239,7 +280,7 @@ static int down(u32 id)
     int fn = held(K_FN);
     if (id >= 4 && id <= 16) {
         u8 semi = (u8)(id - 4u);
-        if (S.open && fn) { S.val = semi + 1u; if (S.aud) cutoff(S.val); return 1; }
+        if (S.open && fn) { S.val = semi + 1u; if (S.aud) both(S.val); return 1; }
         if (fn) { last_cut(semi + 1u, 0); return 1; }
         commit();
         if (!room()) return 1;
@@ -256,7 +297,7 @@ static int down(u32 id)
         if (fn) {
             int c = S.val ? S.val + d : S.semi + 1;
             S.val = (u8)(c < 1 ? 1 : c > 13 ? 13 : c);
-            cutoff(S.val);
+            both(S.val);
             return 1;
         }
         int o = S.oct + d;
@@ -308,7 +349,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
     int on = UI == 1 && MODE == 3 && !PLAYING && !TAP;
     if (!on) {
         if (S.in) { S.in = 0; S.open = 0; aud_off(); }
-        if (!PLAYING) cutoff(0);
+        if (!PLAYING) both(0);
     } else if (!S.in) {
         S.in = S.fresh = 1;
         S.open = S.pos = S.nidx = S.tm_down = S.tm_long = S.tm_taps = 0;

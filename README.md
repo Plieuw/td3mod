@@ -27,6 +27,22 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
 
+## Cutoff naar andere synths
+
+De cutoff per step gaat naar MIDI out en USB op CC 74, 107, 40, 50 en 69 tegelijk. Onder "CC's aanpassen" in de installer kun je dat wijzigen. CC 102 en 33 staan standaard uit, want DSI/Sequential luistert ook naar CC 74.
+
+| CC | Synths |
+|---|---|
+| 74 | Roland, Yamaha, TB-03, TB-3, Avalon, TD-3-MO; op DSI/Sequential telt hij op bij de eigen cutoff |
+| 107 | MAM MB33 II, omgekeerd (0 = open) |
+| 40 | Access Virus |
+| 50 | Waldorf Pulse, Microwave II/XT, M |
+| 69 | Waldorf Blofeld, Micro Q |
+| 102 | DSI Mopho, Tetra, Prophet 08, Rev2, OB-6 |
+| 33 | Sequential Pro 3, Take 5 |
+
+Een CC kan op een ander merk iets anders regelen. Verandert er meer dan de cutoff, laat dan alleen de CC van die synth aan. Elke CC kost op MIDI out ongeveer 1 ms vlak voor de noot. Patronen zonder cutoff sturen niets.
+
 ## Installeren
 
 Open **https://plieuw.github.io/td3mod/** in Chrome of Edge op een computer en volg de stappen. De pagina maakt de firmware uit de officiële 1.3.7 en zet hem via USB op het apparaat.
@@ -42,6 +58,7 @@ sh tests/extern.sh
 python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
 node tests/invoer.mjs
 node tests/opslag.mjs
+node tests/midi.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 

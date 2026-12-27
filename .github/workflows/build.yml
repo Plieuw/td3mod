@@ -17,6 +17,7 @@ jobs:
       - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
       - run: node tests/invoer.mjs
       - run: node tests/opslag.mjs
+      - run: node tests/midi.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: TD-3-MO-plieuwski-installer

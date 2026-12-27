@@ -2,7 +2,7 @@
 <style>:root{color-scheme:light dark;--k:#141514;--p:#eceeec;--hot:#ff4a1c}*{box-sizing:border-box}body{font:17px/1.5 Arial,sans-serif;max-width:680px;margin:auto;padding:20px 16px 60px;background:light-dark(#d3d6d4,#222423);color:light-dark(#141514,#eceeec)}h1{font-size:28px;line-height:1.15;margin:0 0 8px}h2{font-size:20px;margin:30px 0 8px}
 button,.pick{font:inherit;display:inline-block;background:var(--hot);color:var(--k);font-weight:700;padding:12px 18px;min-height:48px;border:0;border-radius:6px;cursor:pointer}button.alt{background:none;color:inherit;border:2px solid;font-weight:600}button:disabled{opacity:.4;cursor:default}:focus-visible,.pick:focus-within{outline:3px solid #2b7cff;outline-offset:2px}.pick input{position:absolute;opacity:0;width:1px}
 label.row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}label.row input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--hot)}select{font:inherit;width:100%;min-height:44px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
-.w{background:var(--k);color:var(--p);padding:2px 16px;border-radius:6px}.st{font-weight:600;min-height:26px;margin:10px 0}progress{width:100%;height:22px;accent-color:var(--hot)}#log{white-space:pre-wrap;font-size:14px}a{color:inherit}.btns{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}</style></head><body>
+.w{background:var(--k);color:var(--p);padding:2px 16px;border-radius:6px}.st{font-weight:600;min-height:26px;margin:10px 0}progress{width:100%;height:22px;accent-color:var(--hot)}fieldset{border:2px solid;border-radius:6px;padding:4px 16px;margin:12px 0}legend{font-weight:700;padding:0 6px}fieldset[hidden]{display:none}input[type=number],input[type=range]{display:block;font:inherit;width:100%;min-height:44px;accent-color:var(--hot)}#log{white-space:pre-wrap;font-size:14px}a{color:inherit}.btns{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}</style></head><body>
 <h1>TD-3-MO plieuwski installer</h1>
 <p>Zet de nieuwe sequencer op je TD-3-MO vanuit je browser. Gebruik Chrome of Edge op een computer.</p>
 <div class="w"><p><b>Nog nooit op een echt apparaat getest.</b> Start de nieuwe firmware niet op, dan is herstel alleen mogelijk met een programmer in het apparaat. De originele software 2.0.1 ben je na elke flash kwijt, ook na de gewone 1.3.7.</p></div>
@@ -12,6 +12,19 @@ label.row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}label.row i
 <h2>2. Wat wil je installeren?</h2>
 <label class="row"><input type="radio" name="v" value="o" checked><span><b>Gewone Behringer 1.3.7.</b> Doe dit eerst en controleer geluid, knoppen en filter.</span></label>
 <label class="row"><input type="radio" name="v" value="p"><span><b>plieuwski-sequencer.</b> Pas als de gewone 1.3.7 goed werkt.</span></label>
+<fieldset id="cc" hidden><legend>Cutoff naar andere synths</legend>
+<p>De cutoff per step gaat vanzelf mee naar MIDI out en USB. Je hoeft niets te kiezen.</p><details><summary>CC's aanpassen</summary>
+<p>Verandert er op je synth meer dan alleen de cutoff? Laat dan alleen de CC van die synth aan.</p>
+<label class="row"><input type="checkbox" name="cc" value="74" checked><span><b>CC 74</b> Roland, Yamaha, TB-03, TB-3, Avalon, TD-3-MO, en DSI/Sequential (telt daar op bij de eigen cutoff)</span></label>
+<label class="row"><input type="checkbox" name="cc" value="235" checked><span><b>CC 107</b> MAM MB33 II (omgekeerde waarde)</span></label>
+<label class="row"><input type="checkbox" name="cc" value="40" checked><span><b>CC 40</b> Access Virus</span></label>
+<label class="row"><input type="checkbox" name="cc" value="50" checked><span><b>CC 50</b> Waldorf Pulse, Microwave II/XT, M</span></label>
+<label class="row"><input type="checkbox" name="cc" value="69" checked><span><b>CC 69</b> Waldorf Blofeld, Micro Q</span></label>
+<label class="row"><input type="checkbox" name="cc" value="102"><span><b>CC 102</b> DSI Mopho, Tetra, Prophet 08, Rev2, OB-6 (stelt de cutoff zelf in)</span></label>
+<label class="row"><input type="checkbox" name="cc" value="33"><span><b>CC 33</b> Sequential Pro 3, Take 5</span></label>
+<label>Andere CC (0 tot 119, mag leeg)<input type="number" id="cx" min="0" max="119" inputmode="numeric"></label>
+<label>Waarde voor steps zonder cutoff: <span id="cbo">40</span><input type="range" id="cb" min="0" max="110" value="40"></label>
+<p>Tip: gebruik 0 voor DSI via CC 74, en 64 voor synths waar CC 74 rond het midden werkt, zoals veel Yamaha- en Roland-modellen.</p></details><p class="st" id="cw" role="status"></p></fieldset>
 <h2>3. Verbind de TD-3-MO</h2>
 <p>Bewaar eerst je patronen met SynthTribe en sluit SynthTribe af. Sluit de TD-3-MO rechtstreeks aan, zonder hub, en zet hem aan.</p>
 <button id="c">Verbind MIDI</button>
@@ -29,17 +42,20 @@ function crc(u){let c=-1;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c>>>1^(c&1
 function frames(u){const o=[];let i=0;for(;;){const s=u.indexOf(0xf0,i);if(s<0)return o;const e=u.indexOf(0xf7,s);if(e<0)throw 0;o.push(u.slice(s,e+1));i=e+1}}
 const split=u=>{const fr=frames(u);if(!fr.length||!fr.every(f=>PRE.every((b,i)=>f[i]==b)))throw 0;return{lead:fr.filter(f=>f[7]!=10&&f[7]!=11),h:fr.find(f=>f[7]==10),bl:fr.filter(f=>f[7]==11)}};
 function decode(u){const{h,bl}=split(u),o=[];if(!h||!bl.length)throw 0;for(const f of bl)for(let i=13;i<f.length-1;i+=2)o.push(((f[i]>>2&15)<<4)|(f[i+1]>>2&15));return Uint8Array.from(o)}
-function make(u){const img=decode(u);if(crc(img)!==D.crcIn)throw 0;const add=hx(D.add),n=new Uint8Array(img.length+add.length);n.set(img);n.set(add,img.length);
- for(const[a,o,w]of D.patches){hx(o).forEach((b,i)=>{if(n[a+i]!==b)throw 0});n.set(hx(w),a)}if(crc(n)!==D.crcOut)throw 0;
+// cutoff over MIDI: [base, controllers...], bit 7 = inverted, 255 = unused
+function setCC(n,c){if(!c)return;if(n[D.cc]!==40||n[D.cc+1]!==74)throw 0;const a=[c.base,...c.list.slice(0,8)];while(a.length<9)a.push(255);n.set(a,D.cc)}
+function make(u,cc){const img=decode(u);if(crc(img)!==D.crcIn)throw 0;const add=hx(D.add),n=new Uint8Array(img.length+add.length);n.set(img);n.set(add,img.length);
+ for(const[a,o,w]of D.patches){hx(o).forEach((b,i)=>{if(n[a+i]!==b)throw 0});n.set(hx(w),a)}if(crc(n)!==D.crcOut)throw 0;setCC(n,cc);const want=crc(n);
  const{lead,h,bl}=split(u),nh=h.slice(),sum=n.reduce((a,b)=>a+b,0),per=(bl[0].length-14)/2,out=[...lead,nh];for(let k=0;k<4;k++){nh[9+k]=n.length>>7*k&127;nh[13+k]=sum>>7*k&127}
  for(let k=0;k*per<n.length;k++){const c=Math.min(per,n.length-k*per),alt=bl[k%(bl.length-1)],t=bl[k]||alt,g=new Uint8Array(14+2*c);g.set(t.slice(0,13));g[9]=k&127;g[10]=k>>7&127;
   for(let i=0;i<2*c;i++){const s=13+i<t.length-1?t[13+i]:alt[13+i],b=n[k*per+(i>>1)];g[13+i]=(s&0x43)|((i&1?b&15:b>>4)<<2)}g[13+2*c]=0xf7;out.push(g)}
- const r=new Uint8Array(out.reduce((a,f)=>a+f.length,0));let p=0;for(const f of out){r.set(f,p);p+=f.length}if(crc(decode(r))!==D.crcOut)throw 0;return r}
+ const r=new Uint8Array(out.reduce((a,f)=>a+f.length,0));let p=0;for(const f of out){r.set(f,p);p+=f.length}if(crc(decode(r))!==want)throw 0;return r}
 
 // ---- update protocol: stop-and-wait, one SysEx message per acknowledgement ----
 const msg=(...b)=>Uint8Array.from([...PRE,...b,0xf7]),sleep=t=>new Promise(r=>setTimeout(r,t)),T=Object.assign({ack:6000,head:20000,gone:8000,back:40000,settle:1500,ver:1500},window.TEST_TIMES);
 class Stop extends Error{}
 const $=i=>document.getElementById(i),log=t=>{$('log').textContent+=new Date().toLocaleTimeString('nl-NL')+' '+t+'\n'},hex=d=>[...d].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+function ccs(){const l=[...document.querySelectorAll('[name=cc]:checked')].map(e=>+e.value),x=$('cx').value;if(x!==''&&Number.isInteger(+x)&&+x>=0&&+x<=119&&!l.includes(+x))l.push(+x);return{base:+$('cb').value,list:l}}
 let file=null,out=null,acc=null,busy=false,checked=false;
 const live=m=>[...m.values()].filter(p=>p.state=='connected');
 const say=t=>{$('ms').textContent=t;log(t)};
@@ -49,7 +65,7 @@ async function reply(cmds,t){const end=Date.now()+t;for(;;){const k=inbox.findIn
 const port=(m,sel)=>live(m).find(p=>p.id==$(sel).value)||null;
 function pick(m,before){const l=live(m),n=l.filter(p=>/td-?3/i.test(p.name||''));if(n.length==1)return n[0];const f=before?l.filter(p=>!before.has(p.id)):[];return f.length==1?f[0]:null}
 function ports(before,auto){for(const[m,s]of[[acc.inputs,'pi'],[acc.outputs,'po']]){const old=$(s).value,p=auto?pick(m,before):null;$(s).replaceChildren(new Option('Kies een poort',''),...live(m).map(p=>new Option(p.name||p.id,p.id)));$(s).value=p?p.id:live(m).some(x=>x.id==old)?old:''}}
-const ready=()=>{$('go').disabled=busy||!file||!checked||!$('ok').checked;$('re').disabled=busy||!file||!acc||!$('ok').checked;$('dl').disabled=busy||!file;for(const e of document.querySelectorAll('#f,#c,#ok,select,[name=v]'))e.disabled=busy};
+const ready=()=>{$('go').disabled=busy||!file||!checked||!$('ok').checked;$('re').disabled=busy||!file||!acc||!$('ok').checked;$('dl').disabled=busy||!file;for(const e of document.querySelectorAll('#f,#c,#ok,select,[name=v],#cc input'))e.disabled=busy};
 async function version(){const o=port(acc.outputs,'po'),i=port(acc.inputs,'pi');if(!o||!i)return null;await i.open();await o.open();listen(i);inbox=[];o.send(msg(4));const a=await reply([5],T.ver);if(!a||String.fromCharCode(...a.slice(8,13))!='P0DTD')return null;o.send(msg(8,0));const v=await reply([9],T.ver);return v?[...v.slice(9,12)].join('.'):null}
 async function check(){checked=false;$('cs').textContent='TD-3-MO zoeken…';const v=await version().catch(e=>(log(String(e)),null));checked=!!v;$('cs').textContent=v?`TD-3 gevonden, firmware ${v}.`:'Geen antwoord. Kies bij beide lijsten de TD-3-MO en controleer kabel en stroom.';ready()}
 async function step(o,f,t,what){inbox=[];if(o.state!='connected')throw new Stop('De verbinding viel weg bij '+what+'.');o.send(f);const a=await reply([1],t);if(!a)throw new Stop('Geen bevestiging bij '+what+'.');if(a[8]||a[9])throw new Stop('De TD-3 weigerde '+what+'.')}
@@ -57,8 +73,8 @@ async function flash(skip){
  busy=true;ready();$('pg').value=0;let sent=false,entered=skip,lock=null;
  try{lock=await navigator.wakeLock?.request('screen').catch(()=>null)}catch{}
  try{
-  const data=document.querySelector('[name=v]:checked').value=='p'?make(file):file,{h,bl}=split(data),name=data===file?'gewone 1.3.7':'plieuwski-sequencer';
-  if(!h||!bl.length)throw new Stop('Het bestand is onvolledig.');log(`Start: ${name}, ${bl.length} blokken`);
+  const data=document.querySelector('[name=v]:checked').value=='p'?make(file,ccs()):file,{h,bl}=split(data),name=data===file?'gewone 1.3.7':'plieuwski-sequencer';
+  if(!h||!bl.length)throw new Stop('Het bestand is onvolledig.');log(`Start: ${name}, ${bl.length} blokken`+(data===file?'':', CC '+JSON.stringify(ccs())));
   if(!skip){
    const o=port(acc.outputs,'po');if(!o)throw new Stop('Kies eerst de TD-3-MO.');
    const all=new Set([...live(acc.inputs),...live(acc.outputs)].map(p=>p.id));say('TD-3-MO naar updatemodus. Alle leds gaan aan.');
@@ -83,7 +99,9 @@ $('c').onclick=async()=>{if(!navigator.requestMIDIAccess){$('cs').textContent='D
  try{acc=await navigator.requestMIDIAccess({sysex:true})}catch(e){log(String(e));$('cs').textContent='Geen toegang tot MIDI. Sta MIDI met SysEx toe voor deze pagina.';return}
  acc.onstatechange=()=>{if(!busy){ports(null,false);if(checked&&(!port(acc.outputs,'po')||!port(acc.inputs,'pi'))){checked=false;$('cs').textContent='Verbinding weg. Verbind opnieuw.'}ready()}};ports(null,true);await check()};
 $('pi').onchange=$('po').onchange=()=>{if(port(acc.outputs,'po')&&port(acc.inputs,'pi'))check()};$('ok').onchange=ready;
+const upd=()=>{$('cc').hidden=document.querySelector('[name=v]:checked').value!='p';$('cbo').textContent=$('cb').value;const c=ccs().list;$('cw').textContent=!c.length?'Er wordt geen cutoff via MIDI verstuurd.':`Verstuurt ${c.length>1?'deze CC\'s':'CC'} ${c.map(x=>x&127).join(', ')}.`+(c.includes(102)&&c.includes(235)?' Let op: CC 102 is op de MB33 II de decay.':'')+(c.includes(74)&&(c.includes(102)||c.includes(33))?' Let op: op DSI/Sequential werkt CC 74 bovenop de andere cutoff-CC. Kies voor zo\'n synth liever één van de twee.':'')+(c.includes(102)&&c.length>0&&c.includes(235)?' CC 107 regelt op DSI juist de velocity van het filterenvelope.':'')};
+for(const e of document.querySelectorAll('[name=v],#cc input'))e.addEventListener('input',upd);upd();
 $('go').onclick=()=>flash(false);$('re').onclick=()=>flash(true);
-$('dl').onclick=()=>{const p=document.querySelector('[name=v]:checked').value=='p',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p?make(file):file]));a.download=p?'TD-3-MO-plieuwski.syx':'TD-3-1.3.7.syx';a.click()};
+$('dl').onclick=()=>{const p=document.querySelector('[name=v]:checked').value=='p',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p?make(file,ccs()):file]));a.download=p?'TD-3-MO-plieuwski.syx':'TD-3-1.3.7.syx';a.click()};
 addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});ready();
 </script></body></html>

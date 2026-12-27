@@ -46,6 +46,11 @@ with sync_playwright() as p:
     g=run('kabel los',{'fail':{'at':80,'how':'unplug'}}); ok('niet uit' in M(g),'kabel los: '+M(g))
     g=run('geen updatemodus',{'noEnter':True}); s=S(g); ok(s['img'] is None and 'niets overschreven' in M(g),'geen updatemodus: '+M(g))
     g=run('al in updatemodus',{'start':'loader'},resume=True); s=S(g); ok(s['ok'] and s['e']==0,'hervatten zonder nieuw updatecommando')
+    def cc(g):
+        g.click('#cc summary')
+        for v in (74,50,69): g.uncheck(f'[name=cc][value="{v}"]')
+        g.check('[name=cc][value="235"]'); g.check('[name=cc][value="40"]'); g.fill('#cx','16'); g.evaluate("()=>{const e=document.querySelector('#cb');e.value=30;e.dispatchEvent(new Event('input'))}")
+    g=run('eigen CC-keuze',{},before=cc); s=S(g); w=bytearray(img); o=json.loads((R/'build/patch.json').read_text())['cc']; w[o:o+9]=bytes([30,235,40,16]+[255]*5); ok(s['ok'] and bytes(s['img'])==bytes(w),'CC-keuze staat goed in de firmware'); g.screenshot(path=str(R/'build/installer-cc.png'),full_page=True)
     g=b.new_page(); g.add_init_script(MOCK%'{}'); g.goto((R/'build/TD-3-MO-plieuwski-installer.html').as_uri()); g.set_input_files('#f',__file__); g.wait_for_timeout(200); g.click('#c'); g.wait_for_timeout(300); g.check('#ok'); ok(g.is_disabled('#go'),'verkeerd bestand geweigerd')
     g.set_viewport_size({'width':390,'height':800}); ok(g.evaluate('document.documentElement.scrollWidth')<=390,'past op telefoon'); g.screenshot(path=str(R/'build/installer.png'),full_page=True)
 print(fails,'fouten'); sys.exit(fails>0)
