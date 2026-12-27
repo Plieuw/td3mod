@@ -1,9 +1,9 @@
 diff --git a/base/app/plieuwski_seq.inc.c b/base/app/plieuwski_seq.inc.c
 new file mode 100644
-index 0000000..e2c47aa
+index 0000000..427fad0
 --- /dev/null
 +++ b/base/app/plieuwski_seq.inc.c
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,287 @@
 +/* plieuwski sequencer for td3-base: hold-to-edit step entry, step cutoff (CC 74),
 + * pattern length = number of entered steps, accent velocity 125.
 + * Included by td3.c when TD3_PLIEUWSKI is defined.
@@ -11,7 +11,6 @@ index 0000000..e2c47aa
 +#define PQ_LONG  ((uint64_t)TD3_CPU_HZ * 400u / 1000u)
 +#define PQ_MULTI ((uint64_t)TD3_CPU_HZ * 300u / 1000u)
 +#define PQ_CC    74u
-+#define PQ_OWN(t, id) ((t)->pq.own |= (1u << (id)))
 +
 +#define PQ_CUT_MAX 80u /* leaves room for the CUTOFF knob */
 +static uint8_t pq_cut_cc(uint8_t n) { return (uint8_t)(((uint32_t)(n - 1u) * PQ_CUT_MAX + 6u) / 12u); }
@@ -83,6 +82,29 @@ index 0000000..e2c47aa
 +    pq_cutoff(t, t->pq.cc_base);
 +}
 +
++/* FUNCTION + key with no note held: cutoff of the last entered note */
++static void pq_last_cut(td3_t *t, uint8_t v, int d)
++{
++    if (t->pq.fresh || !t->pq.nidx) return;
++    uint32_t n = t->pq.nidx - 1u, p = t->pat[1 + n] & 0x7fu;
++    if (d) {
++        int c = pq_cut_get(t, n);
++        c = c ? c + d : (int)(p % 12u) + 1;
++        v = (uint8_t)(c < 1 ? 1 : c > 13 ? 13 : c);
++    }
++    pq_cut_put(t, n, v);
++    t->pattern_dirty = 1;
++    if (t->seq.active) return;
++    if (t->seq.note_active) seq_note_off(t);
++    pq_cutoff(t, pq_cut_cc(v));
++    publish_cv(t, td3_note_to_cv((int)p));
++    t->accent = t->pat[0x11 + n];
++    publish_accent(t);
++    t->gate = 1;
++    publish_gate(t);
++    seq_note_on(t, (int)p, t->accent ? TD3_VEL_ACCENT : 0x50);
++    t->pq.aud = 1;
++}
 +static void pq_begin(td3_t *t) /* first event after entering PITCH MODE */
 +{
 +    if (!t->pq.fresh) return;
@@ -156,6 +178,7 @@ index 0000000..e2c47aa
 +static void pq_leave(td3_t *t, uint8_t ui)
 +{
 +    pq_commit(t);
++    pq_audition_off(t);
 +    t->ui = ui;
 +    t->note_index = t->step_index = 0;
 +    if (t->pattern_dirty) save_pattern(t);
@@ -177,9 +200,9 @@ index 0000000..e2c47aa
 +            if (t->pq.aud) pq_cutoff(t, pq_cut_cc(t->pq.cut));
 +            return 1;
 +        }
++        if (fn) { pq_last_cut(t, (uint8_t)(semi + 1u), 0); return 1; }
 +        pq_commit(t); /* overlapping keys: previous note is finished */
 +        if (!pq_room(t)) return 1;
-+        if (fn) PQ_OWN(t, TD3_KEY_FUNCTION);
 +        t->pq.open = 1;
 +        t->pq.key = id;
 +        t->pq.semi = semi;
@@ -193,7 +216,7 @@ index 0000000..e2c47aa
 +    case TD3_KEY_DOWN:
 +    case TD3_KEY_UP: {
 +        int d = id == TD3_KEY_UP ? 1 : -1;
-+        if (!t->pq.open) return 1; /* held before the note: read when the note opens */
++        if (!t->pq.open) { if (fn) pq_last_cut(t, 0, d); return 1; } /* else read when the note opens */
 +        if (fn) { /* fine cutoff; also reaches the value of the held key itself */
 +            int c = t->pq.cut ? t->pq.cut + d : t->pq.semi + 1;
 +            t->pq.cut = (uint8_t)(c < 1 ? 1 : c > 13 ? 13 : c);
@@ -223,7 +246,7 @@ index 0000000..e2c47aa
 +        pq_undo(t);
 +        return 1;
 +    case TD3_KEY_FUNCTION:
-+        return t->pq.open; /* otherwise stock: leave PITCH MODE on release */
++        return 1; /* never leaves PITCH MODE: only selects cutoff */
 +    case TD3_KEY_PITCH_MODE:
 +        pq_leave(t, TD3_UI_NORMAL);
 +        return 1;
@@ -244,6 +267,7 @@ index 0000000..e2c47aa
 +        if (t->ui == TD3_UI_PITCH && t->mode == TD3_MODE_PATTERN_WRITE) pq_commit(t);
 +        else { t->pq.open = 0; pq_audition_off(t); }
 +    }
++    else if (!t->pq.open && id >= TD3_KEY_KB_FIRST && id <= TD3_KEY_UP) pq_audition_off(t);
 +    if (id == TD3_KEY_TIME_MODE && t->pq.tm_down) {
 +        t->pq.tm_down = 0;
 +        if (t->pq.tm_long) { t->pq.tm_long = 0; return; }
@@ -505,7 +529,7 @@ index 6584f02..2d5d317 100755
      if [ -z "$GCC" ]; then
 diff --git a/tests/plieuwski_seq.c b/tests/plieuwski_seq.c
 new file mode 100644
-index 0000000..f02d8c2
+index 0000000..38dd06d
 --- /dev/null
 +++ b/tests/plieuwski_seq.c
 @@ -0,0 +1,55 @@
@@ -556,7 +580,7 @@ index 0000000..f02d8c2
 + tap(2);tap(4);tap(4);tap(4);ms(1500);tap(2);OK(T.pat[0x32]==3&&T.seq.active); dn(1);ms(100);up(1);OK(!T.seq.active&&T.pq.cc_now==0);
 + /* single TIME press opens TIME MODE; PITCH then START saves */
 + tap(2);tap(20);ms(400);OK(T.ui==TD3_UI_TIME); tap(3);OK(T.ui==TD3_UI_NORMAL);
-+ tap(2);tap(4);tap(3);OK(T.ui==TD3_UI_NORMAL&&T.pat[0x32]==1&&!T.pattern_dirty);
++ tap(2);tap(4);tap(3);OK(T.ui==TD3_UI_PITCH&&T.pat[0x32]==1); dn(3);dn(11);OK(T.gate&&T.pq.cc_now==47);up(11);up(3);OK(cut(0)==8&&!T.gate&&T.ui==TD3_UI_PITCH&&T.pat[0x32]==1);dn(3);tap(17);up(3);OK(cut(0)==7);tap(2);OK(T.ui==TD3_UI_NORMAL&&!T.pattern_dirty);
 + uint8_t cc[3]={0xb0,74,20};td3_midi_rx(&T,cc,3);OK(T.pq.cc_base==20);
 + /* switch mode while a note is held */
 + tap(2);dn(4);td3_set_adc(&T,2,0x600);ms(20);up(4);OK(!T.pq.open&&!T.gate);

@@ -132,18 +132,18 @@ static u32 note(void)
     int n = 24 + S.semi + 12 * S.oct;
     return n < 12 ? 12 : n > 48 ? 48 : (u32)n;
 }
-static void aud_on(void)
+static void sound(u32 n, u32 acc, u8 val)
 {
     if (S.aud) st_note_off(S.midi);
-    cutoff(S.val);
-    u32 n = note();
+    cutoff(val);
     st_set_note(n);
     st_gate_on(0x19);
-    if (S.acc) GPIOB_BC = 8; else GPIOB_BOP = 8;
+    if (acc) GPIOB_BC = 8; else GPIOB_BOP = 8;
     S.midi = (u8)(n + 12u);
-    st_note_on(n, S.acc ? VEL_ACC : 0x50u);
+    st_note_on(n, acc ? VEL_ACC : 0x50u);
     S.aud = 1;
 }
+static void aud_on(void) { sound(note(), S.acc, S.val); }
 static void aud_off(void)
 {
     if (!S.aud) return;
@@ -151,6 +151,25 @@ static void aud_off(void)
     st_all_off();
     st_note_off(S.midi);
     cutoff(0);
+}
+static void put_cut(u32 n, u8 v)
+{
+    volatile u8 *c = &S.cut[(n & 15u) >> 1];
+    *c = (n & 1u) ? (u8)((*c & 15u) | v << 4) : (u8)((*c & 0xf0u) | v);
+}
+/* FUNCTION + key with no note held: cutoff of the last entered note, audible while held */
+static void last_cut(u8 v, int d)
+{
+    if (S.fresh || !S.nidx) return;
+    u32 n = S.nidx - 1u, p = PAT[1 + n] & 0x7fu;
+    if (d) {
+        u32 c = nib(S.cut, n);
+        int k = c ? (int)c + d : (int)(p % 12u) + 1;
+        v = (u8)(k < 1 ? 1 : k > 13 ? 13 : k);
+    }
+    put_cut(n, v);
+    DIRTY = 1;
+    sound(p, PAT[0x11 + n], v);
 }
 static void begin(void)
 {
@@ -182,8 +201,7 @@ static void commit(void)
     PAT[1 + n] = (u8)(note() | (S.semi == 12 ? 0x80u : 0)); /* stock marks the high C key */
     PAT[0x11 + n] = S.acc;
     PAT[0x21 + n] = S.slide;
-    volatile u8 *c = &S.cut[n >> 1];
-    *c = (n & 1u) ? (u8)((*c & 15u) | S.val << 4) : (u8)((*c & 0xf0u) | S.val);
+    put_cut(n, S.val);
     S.nidx++;
     step(2);
     for (u32 i = 1; i < S.len && room(); i++) step(1);
@@ -205,6 +223,7 @@ static void fake(u32 id) /* run a stock key press and release */
 static void leave(void)
 {
     commit();
+    aud_off();
     S.in = 0;
     u8 k = KEY(K_FN);
     FN_COMBO = 0;
@@ -221,9 +240,9 @@ static int down(u32 id)
     if (id >= 4 && id <= 16) {
         u8 semi = (u8)(id - 4u);
         if (S.open && fn) { S.val = semi + 1u; if (S.aud) cutoff(S.val); return 1; }
+        if (fn) { last_cut(semi + 1u, 0); return 1; }
         commit();
         if (!room()) return 1;
-        if (fn) S.own |= 1u << K_FN;
         S.open = 1; S.key = (u8)id; S.semi = semi;
         S.oct = (signed char)(held(K_UP) - held(K_DOWN));
         S.acc = S.slide = S.val = 0; S.len = 1;
@@ -233,7 +252,7 @@ static int down(u32 id)
     switch (id) {
     case K_DOWN: case K_UP: {
         int d = id == K_UP ? 1 : -1;
-        if (!S.open) return 1;
+        if (!S.open) { if (fn) last_cut(0, d); return 1; }
         if (fn) {
             int c = S.val ? S.val + d : S.semi + 1;
             S.val = (u8)(c < 1 ? 1 : c > 13 ? 13 : c);
@@ -248,7 +267,7 @@ static int down(u32 id)
     case K_SLIDE: if (!S.open) return !S.fresh; S.slide ^= 1; return 1;
     case K_WRITE: if (!S.open) return !S.fresh; if (S.len < room()) S.len++; return 1;
     case K_BACK:  if (S.open) return 1; if (S.fresh) return 0; undo(); return 1;
-    case K_FN:    return S.open;
+    case K_FN:    return 1; /* never leaves PITCH MODE: only selects cutoff */
     case K_PITCH: leave(); return 1;
     case K_TIME:  if (!S.open) { S.tm_down = 1; S.tm_long = 0; S.tm_n = 0; } return 1;
     case K_START: leave(); return 0;
@@ -257,7 +276,8 @@ static int down(u32 id)
 }
 static void up(u32 id)
 {
-    if (S.open && id == S.key) commit();
+    if (S.open) { if (id == S.key) commit(); }
+    else if (id >= 4 && id <= K_UP) aud_off(); /* end of cutoff preview */
     if (id == K_TIME && S.tm_down) {
         S.tm_down = 0; S.tm_n = 0;
         if (S.tm_long) { S.tm_long = 0; return; }
@@ -287,7 +307,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
 {
     int on = UI == 1 && MODE == 3 && !PLAYING && !TAP;
     if (!on) {
-        if (S.in) { S.in = 0; if (S.open) { S.open = 0; aud_off(); } }
+        if (S.in) { S.in = 0; S.open = 0; aud_off(); }
         if (!PLAYING) cutoff(0);
     } else if (!S.in) {
         S.in = S.fresh = 1;

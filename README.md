@@ -15,13 +15,14 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | + ACCENT of SLIDE | Aan / uit (accent = velocity 125) |
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
+| Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + WRITE/NEXT tikken | Per tik 1/16 langer |
 | Noot loslaten | Naar de volgende step |
 | TIME MODE lang | Rust |
 | TIME MODE 2x kort | Legato: vorige noot 1/16 langer |
 | TIME MODE 1x kort | Gewone time mode |
 | BACK | Laatste step wissen |
-| PITCH MODE | Opslaan en klaar |
+| PITCH MODE | Opslaan en klaar (FUNCTION sluit niet meer af) |
 | START | Opslaan en afspelen |
 
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
