@@ -15,12 +15,13 @@ jobs:
       - run: python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
       - run: pip install --break-system-packages -q playwright && playwright install --with-deps chromium
       - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
-      - run: node tests/invoer.mjs
-      - run: node tests/opslag.mjs
-      - run: node tests/midi.mjs
-      - run: node tests/subdivisie.mjs
-      - run: node tests/modulatie.mjs
-      - run: node tests/ringmod.mjs
+      - name: emulatortests, tegelijk (opslag gebruikt de uitvoer van invoer)
+        run: |
+          t() { if node "tests/$1.mjs" > "$1.log" 2>&1; then echo "ok $1"; else echo "MISLUKT $1"; touch mislukt; fi; }
+          (t invoer; t opslag) & t midi & t subdivisie & t modulatie & t ringmod &
+          wait
+          for f in invoer opslag midi subdivisie modulatie ringmod; do echo "::group::$f"; cat "$f.log"; echo "::endgroup::"; done
+          test ! -e mislukt
       - uses: actions/upload-artifact@v4
         with:
           name: TD-3-MO-plieuwski-installer
