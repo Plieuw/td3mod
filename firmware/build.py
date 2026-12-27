@@ -35,6 +35,7 @@ call(0x8008044,0x800767c,'hk_step_note'); call(0x8007f5e,0x800767c,'hk_first_not
 call(0x8005152,0x80076fc,'hk_rand'); call(0x80051a4,0x80076fc,'hk_rand'); call(0x8005aa8,0x8003060,'hk_copy')
 call(0x800807e,0x8007e04,'hk_note_on'); call(0x8007f8a,0x8007e04,'hk_first_on'); call(0x8008074,0x8007e58,'hk_note_leg')
 call(0x800809a,0x8006170,'hk_step_end'); call(0x8008cb8,0x80083dc,'hk_fast'); call(0x800b54a,0x80067c0,'hk_main')
+put(B+0x94,struct.pack('<I',0x8002aab),struct.pack('<I',sym['hk_ring']|1)) # TIMER15-vector: ringmodulatie
 put(0x8007ca4,img[0x8007ca4-B:0x8007ca4-B+4],br(0x8007ca4,sym['hk_half'],False))
 put(0x8003b06,bytes.fromhex('10b50c46'),br(0x8003b06,sym['hk_ee_write'],False))
 put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.fromhex('7027'),bytes.fromhex('7d27'))

@@ -26,6 +26,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define st_trig_tail  FN(0x08006170u, void, void)
 #define st_fast       FN(0x080083dcu, void, void)
 #define st_main       FN(0x080067c0u, void, void)
+#define st_irq_on     FN(0x0800b568u, void, u32, u32, u32)
 #define st_gpio_init  FN(0x080040e4u, void, void)
 /* stock state */
 #define KEY(id)   M8(0x20000b24u + (id) * 8u)
@@ -56,17 +57,24 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define PWM       M32(0x40012c34u)
 #define PCV       M32(0x40000034u)
 #define GPIOB_BOP M32(0x48000418u)
+#define GPIOB_OUT M32(0x48000414u)
 #define GPIOB_BC  M32(0x48000428u)
 
 #define CUT_MAX 80u
 #define EXT_EE  0x2800u /* unused by stock: 64 x 32 bytes, struct ext + check */
 #define EXT_LEN 21u
-#define SUB_MIDI_MAX 16u /* more repeats than this go out as one MIDI note */
+#define RING 6u           /* subdivision index from which the gate runs at a multiple of the note (G) */
+#define SUB_MIDI_MAX 12u /* more repeats than this go out as one MIDI note */
 #define VEL_ACC 125u  /* also set in build.py: accent >= 120 for the MB33 II */
 #define VEL_NORM 63u  /* also set in build.py: < 64 for Avalon and Devil Fish */
 enum { K_CLEAR = 0, K_START = 1, K_PITCH = 2, K_FN = 3, K_DOWN = 17, K_UP = 18, K_ACC = 19, K_TIME = 20, K_SLIDE = 21, K_BACK = 22, K_WRITE = 23 };
 
 struct st {
+    /* the 32 most used bytes first: short instructions, flash is nearly full */
+    volatile u8 open, nidx, fresh, ci, pos, aud, in, val, ssub, lshow, mk, lstep, rg, rn, nmode, mon,
+        tm_down, tm_long, rat, moff, applied, cc_on, mpos, live, livep, cur, semi, acc, nsub, cc_last, upmark, nfx;
+    /* live, livep: effect over the whole pattern (active, chosen); cur: sounding note; rg: ring modulation on */
+    /* from here 0x20001a40 */
     u8 cut[8], clip[8];       /* 16 nibbles each: 0/14/15 none, 1..13 value */
     /* EXT_LEN bytes in this order, also in the EEPROM */
     u8 sub[8];                /* repeats per note, packed like cut, index into sub_n */
@@ -76,20 +84,20 @@ struct st {
     u8 clipext[EXT_LEN];
     u32 own;
     u16 tm_n, pwm_base;
-    u8 in, fresh, open, key, semi, acc, slide, val, nsub, len, aud, pos, nidx;
-    u8 tm_down, tm_long, applied, midi;
+    u8 key, slide, len;
+    u8 midi;
     signed char oct;
-    u8 pad, cc_on, cc_last;
-    volatile u8 rn, redge, rat, moff, mon, rnote, rvel, ssub, upmark, grace;
+    u8 pad;
+    volatile u8 redge, rnote, rvel, grace;
     volatile u16 rdur, since, meas;
     volatile u32 racc;
     /* modulation and effects */
-    u8 nmode, nfx, mk, mfrom, mto, mlen, mpos, lstep, pon, ci, cv, cw, lshow, dnmark, fxix;
+    u8 mfrom, mto, mlen, pon, cv, cw, dnmark, fxix;
     u16 pv, mlast, fsc, psc, pcv, pset;
     u32 ledsv;
-    u8 live, livep, cur, held; /* effect over the whole pattern: active, chosen; sounding note */
+    u8 held;
 };
-#define S (*(volatile struct st *)0x20001a40u) /* above the stock stack top (0x20001a20) */
+extern volatile struct st S; /* pq.ld: 0x20001a20, from the stock stack top up (the stack only grows down) */
 
 static u8 nib(const volatile u8 *c, u32 i)
 {
@@ -100,7 +108,7 @@ static u8 nib(const volatile u8 *c, u32 i)
 static void zero(volatile u8 *p, u32 n) { while (n--) *p++ = 0; }
 static void copy(volatile u8 *d, const volatile u8 *s, u32 n) { while (n--) *d++ = *s++; }
 
-static const u8 sub_n[11] = { 1, 2, 3, 4, 8, 12, 16, 24, 32, 64, 128 };
+static const u8 sub_n[11] = { 1, 2, 3, 4, 8, 12, 16, 16, 16, 16, 16 }; /* from RING on: see ring_x */
 /* C..C': straight on the white keys, triplets on the black ones, 0xff = no function */
 static const u8 sub_key[13] = { 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 9, 10 };
 static u8 subix(const volatile u8 *c, u32 i)
@@ -146,11 +154,37 @@ static u32 carrier(u32 tim, u32 full, u32 t)
     M32(tim + 0x2cu) = c - 1u;
     return c;
 }
+static u32 note_per(u32 n) { return (fx_per[n % 12u] << 1) >> (n / 12u); }
+/* ---- ring modulation: TIMER15 (unused by stock) switches the gate, so the VCA, at a whole
+ * multiple of the note. Every sideband is then a harmonic of the note. */
+#define RT 0x40014400u
+static const u8 ring_x[5] = { 2, 3, 4, 5, 8 }; /* G G# A B C' */
+static void ring(u32 ix)
+{
+    S.rg = 0; /* from here on the interrupt leaves the gate alone */
+    M32(RT) = 0;
+    if (ix < RING) return;
+    M32(0x40021018u) |= 1u << 17;
+    st_irq_on(21, 0, 0);
+    carrier(RT, 0x10000u, note_per(S.cur) / (2u * ring_x[ix - RING]));
+    M32(RT + 0x14u) = 1;
+    M32(RT + 0x10u) = 0;
+    M32(RT + 0x0cu) = 1;
+    S.rg = 1;
+    M32(RT) = 1;
+}
+void hk_ring(void) /* TIMER15 */
+{
+    M32(RT + 0x10u) = 0;
+    if (!S.rg) return;
+    if (GPIOB_OUT & 0x20u) GPIOB_BC = 0x20;
+    else if (!GATE_MUTE) GPIOB_BOP = 0x20;
+}
 static void fx_set(u32 n, u32 ix) /* after st_set_note, before cutoff() */
 {
     if (!IS_MO || (!ix && !S.fxix)) return;
     u32 t = 0, pit = FX_PITCH >> ix & 1u;
-    if (ix) { t = fx_per[n % 12u]; t = n >= 12u ? t >> (n / 12u - 1u) : t << 1; t = t * fx_den[ix] / fx_num[ix]; }
+    if (ix) t = note_per(n) * fx_den[ix] / fx_num[ix];
     if (S.fsc && (!ix || pit)) { carrier(0x40012c00u, 0x1a40u, 0); PWM = S.pwm_base; S.fsc = 0; M32(0x40012c14u) = 1; }
     if (S.psc && !(ix && pit)) { carrier(0x40000000u, 0x41a0u, 0); if (PCV == S.pset) PCV = S.pcv; S.psc = 0; M32(0x40000014u) = 1; }
     if (ix && pit) {
@@ -209,15 +243,16 @@ static u32 step_ticks(void)
 }
 static void rat_start(u8 ix, u32 dur)
 {
-    u32 n = sub_n[ix];
+    u32 n = ix < RING ? sub_n[ix] : 4u; /* ring: only the step position, in eighths */
     S.rn = 0; /* off while changing: the 100 us interrupt preempts this one */
     S.moff = S.mon = 0;
     S.racc = 0; S.redge = 0; S.grace = 100;
     S.rdur = (u16)(dur < 2u * n ? 2u * n : dur > 60000u ? 60000u : dur);
-    S.rat = n > 1;
+    S.rat = ix < RING ? n > 1 : 2;
+    if (ix < RING || !S.rg) ring(ix); /* a tied step runs on without a new phase */
     S.rn = n > 1 ? (u8)n : 0;
 }
-static void rat_stop(void) { S.rn = 0; S.rat = 0; S.moff = S.mon = 0; }
+static void rat_stop(void) { ring(0); S.rn = 0; S.rat = 0; S.moff = S.mon = 0; }
 static int kind(u32 s) { return (M16(PAT_A + 0x36u) >> s & 1) ? 0 : (M16(PAT_A + 0x34u) >> s & 1) ? 2 : 1; }
 
 /* ---- cutoff movement: slide to the next note, open or close, and an LFO ---- */
@@ -298,14 +333,16 @@ void hk_fast(void) /* TIMER14, 100 us, highest priority: no MIDI from here */
     u32 n = S.rn;
     if (n) {
         if (S.grace) S.grace--;
-        if (!PLAYING && !S.aud && !S.grace) S.rn = 0;
+        if (!PLAYING && !S.aud && !S.grace) { S.rn = 0; if (S.rg) { ring(0); GPIOB_BC = 0x20; } }
         else if ((S.racc += 2u * n) >= S.rdur) {
             S.racc -= S.rdur;
             u32 e = S.redge + 1u; /* 2n edges per step, wraps at 256 for 128 */
-            if (e >= 2u * n) { if (S.aud) e = 0; else { S.rn = 0; e = 0xffffu; } }
+            if (e >= 2u * n) { if (S.aud || S.rg) e = 0; else { S.rn = 0; e = 0xffffu; } }
             if (e != 0xffffu) {
                 S.redge = (u8)e;
-                if (e & 1u) {
+                if (S.rat > 1) { /* ring: silent for the last eighth, unless slide or a longer note */
+                    if (e == 7 && !S.aud && !SEQ_SLIDE && st_step_kind(SEQ_STEP) != 1) { ring(0); S.rn = 0; GPIOB_BC = 0x20; }
+                } else if (e & 1u) {
                     if (!(e == 2u * n - 1u && SEQ_SLIDE && !S.aud)) { GPIOB_BC = 0x20; S.moff = n <= SUB_MIDI_MAX; }
                 } else {
                     if (!GATE_MUTE) GPIOB_BOP = 0x20;
@@ -359,13 +396,13 @@ void hk_step_end(void) /* end of every step, before the step counter moves on */
     u32 b = 1u << (SEQ_STEP & 15u);
     S.meas = S.since; S.since = 0; S.mlast = 0;
     S.lstep = S.lstep >= 191u ? 0 : S.lstep + 1u; /* whole number of LFO periods */
-    if (M16(PAT_A + 0x36u) & b) { S.ssub = 0; S.rn = 0; S.rat = 0; if (S.mk) { S.mk = 0; S.mfrom = S.mto; } } /* rest: a pending note off still goes out */
+    if (M16(PAT_A + 0x36u) & b) { if (S.rg) { ring(0); GPIOB_BC = 0x20; } S.ssub = 0; S.rn = 0; S.rat = 0; if (S.mk) { S.mk = 0; S.mfrom = S.mto; } } /* rest: a pending note off still goes out */
     else if (M16(PAT_A + 0x34u) & b) {
         S.ssub = subix(S.sub, SEQ_NOTE - 1u); /* the note counter has already moved on */
         rat_start(S.ssub, step_ticks());
     } else if (S.mpos < 15u && ++S.mpos && S.ssub) { /* tied step: keep repeating */
         rat_start(S.ssub, step_ticks());
-        if (!GATE_MUTE) GPIOB_BOP = 0x20;
+        if (!GATE_MUTE && !S.rg) GPIOB_BOP = 0x20;
         S.mon = sub_n[S.ssub] <= SUB_MIDI_MAX;
     }
     if (beat() && S.cur) { /* no new note on this beat: change under the sounding one */
@@ -417,6 +454,7 @@ static u32 fx_of(u32 n) { return S.live ? S.live : nib(S.fx, n); }
 static void play(u32 note, u32 n, u32 ls)
 {
     beat();
+    if (S.rg) ring(0); /* slide out of a ring: stock sets the gate right after this */
     S.cur = (u8)note;
     mv_step(n);
     S.pv = (u16)mv_val(ls, 0, step_ticks());
@@ -490,7 +528,7 @@ static void sound(u32 n, u32 acc, u8 val, u8 sub, u8 mode, u8 fx)
     st_gate_on(0x19);
     if (acc) GPIOB_BC = 8; else GPIOB_BOP = 8;
     S.midi = (u8)(n + 12u);
-    S.ssub = sub; S.since = 0;
+    S.ssub = sub; S.since = 0; S.cur = (u8)n;
     prev_cut(val, mode);
     st_note_on(n, acc ? VEL_ACC : VEL_NORM);
     S.rnote = S.midi; S.rvel = acc ? VEL_ACC : VEL_NORM;

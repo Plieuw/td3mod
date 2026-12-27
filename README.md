@@ -37,15 +37,23 @@ De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; ee
 
 Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triolen op de zwarte.
 
-| C | D | D# | E | F | F# | G | G# | A | B | hoge C |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 2 | 3 | 4 | 8 | 12 | 16 | 24 | 32 | 64 | 128 |
+| C | D | D# | E | F | F# |
+|---|---|---|---|---|---|
+| 1 | 2 | 3 | 4 | 8 | 12 |
 
-Tot en met 16 herhaalt MIDI out mee; daarboven gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
+Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume, op een heel veelvoud van de nootfrequentie. Dat volgt de noot en niet het tempo, zodat de boventonen harmonisch blijven.
+
+| G | G# | A | B | hoge C |
+|---|---|---|---|---|
+| 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 5× (2 octaven + grote terts) | 8× (3 octaven) |
+
+In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en is nog niet op een echt apparaat gehoord. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
+
+Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoffbeweging en LFO
 
-FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 16, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
+FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 12, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
 
 ## Klokeffecten
 
@@ -61,7 +69,7 @@ Per noot: DOWN + toets in PITCH MODE, bij een ingehouden of net ingevoerde noot.
 
 Los, voor het hele patroon: DOWN + toets buiten PITCH MODE, stilstaand of tijdens het afspelen (ook met PITCH MODE ingehouden), of in PITCH MODE voordat je een noot invoert. Tijdens het afspelen wisselt het effect op de tel: om de 4 steps, bij triolen om de 3. Het blijft aan na loslaten, na STOP en bij een ander patroon, en gaat voor op de effecten per noot. Lage C zet het uit, dan gelden de effecten per noot weer. De keuze wordt niet bewaard bij uitschakelen.
 
-Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO en klokeffecten niet.
+Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO, klokeffecten en ringmodulatie niet.
 
 ## Cutoff naar andere synths
 
@@ -111,6 +119,7 @@ node tests/opslag.mjs
 node tests/midi.mjs
 node tests/subdivisie.mjs
 node tests/modulatie.mjs
+node tests/ringmod.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
