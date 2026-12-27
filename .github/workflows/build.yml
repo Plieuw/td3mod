@@ -1,0 +1,21 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi
+      - run: sh tests/extern.sh
+      - run: python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
+      - run: node tests/invoer.mjs
+      - run: node tests/opslag.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TD-3-MO-plieuwski-firmwaremaker
+          path: build/TD-3-MO-plieuwski-firmwaremaker.html
