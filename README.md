@@ -16,7 +16,7 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
 | + UP (0) vasthouden + toets | Subdivision: de noot herhaalt binnen de step |
-| + DOWN vasthouden + toets | Klokeffect, zie hieronder |
+| + DOWN vasthouden + toets | Klokeffect (wit) of ringmodulatie (zwart), zie hieronder |
 | + FUNCTION + SLIDE | Cutoffbeweging: geen, slide, open, dicht |
 | FUNCTION + ACCENT | LFO op de cutoff: uit, 1, 2 of 4 maten |
 | FUNCTION + TIME MODE | Diepte van de LFO: midden, vol, klein |
@@ -37,33 +37,30 @@ De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; ee
 
 Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triolen op de zwarte.
 
-| C | D | D# | E | F | F# |
-|---|---|---|---|---|---|
-| 1 | 2 | 3 | 4 | 8 | 12 |
+| C | D | D# | E | F | F# | G | G# | A | B | hoge C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 3 | 4 | 8 | 12 | 16 | 24 | 32 | 64 | 128 |
 
-Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume, op een heel veelvoud van de nootfrequentie. Dat volgt de noot en niet het tempo, zodat de boventonen harmonisch blijven.
-
-| G | G# | A | B | hoge C |
-|---|---|---|---|---|
-| 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 5× (2 octaven + grote terts) | 8× (3 octaven) |
-
-In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en is nog niet op een echt apparaat gehoord. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
-
-Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
+Tot en met 16 herhaalt MIDI out mee; daarboven gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoffbeweging en LFO
 
-FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 12, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
+FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 16, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
 
-## Klokeffecten
+## Klokeffecten en ringmodulatie
 
-De chip krijgt het geluid niet binnen. Hij maakt de filterspanning en de toonhoogte met snelle pulsen (25 en 10 kHz), die normaal worden weggefilterd. Een klokeffect zet die pulsen vanuit het kristal op een verhouding van de noot, zodat ze hoorbaar moduleren. De gemiddelde spanning blijft gelijk.
+DOWN + toets laat het kristal moduleren op een verhouding van de nootfrequentie. Het volgt dus de noot en niet het tempo.
 
 | Doel | Toetsen: verhouding tot de noot |
 |---|---|
 | Uit | C |
 | Filter (wit) | D ½, E 1, F 1½, G 2, A 3, B 4, hoge C 8 |
-| Oscillator (zwart), ook op CV OUT | C# ½, D# 1, F# 2, G# 3, A# 5 |
+| Ringmodulatie (zwart) | C# 2 (octaaf), D# 3 (octaaf + kwint), F# 4 (2 octaven), G# 5 (2 octaven + grote terts), A# 8 (3 octaven) |
+
+- Filter: de filterspanning bestaat uit snelle pulsen (25 kHz) die normaal worden weggefilterd. Die pulsen komen nu op de verhouding van de noot, zodat ze hoorbaar moduleren. De gemiddelde spanning blijft gelijk.
+- Ringmodulatie: de gate, en dus het volume, gaat aan en uit op een heel veelvoud van de noot, zodat de boventonen harmonisch blijven. Dit werkt samen met subdivisions (UP + toets), slide en lange noten. MIDI out stuurt gewone noten.
+
+Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Een oudere versie had op de zwarte toetsen een oscillatoreffect; patronen daarmee krijgen nu ringmodulatie.
 
 Per noot: DOWN + toets in PITCH MODE, bij een ingehouden of net ingevoerde noot.
 
