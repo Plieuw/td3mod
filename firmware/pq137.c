@@ -45,7 +45,8 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define GPIOB_BC  M32(0x48000428u)
 
 #define CUT_MAX 80u
-#define VEL_ACC 125u
+#define VEL_ACC 125u  /* also set in build.py: accent >= 120 for the MB33 II */
+#define VEL_NORM 63u  /* also set in build.py: < 64 for Avalon and Devil Fish */
 enum { K_CLEAR = 0, K_START = 1, K_PITCH = 2, K_FN = 3, K_DOWN = 17, K_UP = 18, K_ACC = 19, K_TIME = 20, K_SLIDE = 21, K_BACK = 22, K_WRITE = 23 };
 
 struct st {
@@ -181,7 +182,7 @@ static void sound(u32 n, u32 acc, u8 val)
     if (acc) GPIOB_BC = 8; else GPIOB_BOP = 8;
     S.midi = (u8)(n + 12u);
     cc_out(val);
-    st_note_on(n, acc ? VEL_ACC : 0x50u);
+    st_note_on(n, acc ? VEL_ACC : VEL_NORM);
     S.aud = 1;
 }
 static void aud_on(void) { sound(note(), S.acc, S.val); }

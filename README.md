@@ -43,6 +43,20 @@ De cutoff per step gaat naar MIDI out en USB op CC 74, 107, 40, 50 en 69 tegelij
 
 Een CC kan op een ander merk iets anders regelen. Verandert er meer dan de cutoff, laat dan alleen de CC van die synth aan. Elke CC kost op MIDI out ongeveer 1 ms vlak voor de noot. Patronen zonder cutoff sturen niets.
 
+## Accent op andere 303-clones
+
+Gewone noten gaan uit op velocity 63, accenten op 125. Slide is een overlappende noot.
+
+| Synth | Accent vanaf |
+|---|---|
+| Avalon | 64 |
+| Devil Fish (MIDI-in) | 64 of 65, instelbaar |
+| TD-3 | 97, instelbaar |
+| TB-03, TB-3 | 100 |
+| x0xb0x, Acidlab Bassline 3, MIDIBass 303, TM3030 | 101 |
+| TT-303 | 112 of 113 |
+| MAM MB33 II | 120 |
+
 ## Installeren
 
 Open **https://plieuw.github.io/td3mod/** in Chrome of Edge op een computer en volg de stappen. De pagina maakt de firmware uit de officiële 1.3.7 en zet hem via USB op het apparaat.

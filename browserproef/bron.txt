@@ -1,6 +1,6 @@
 diff --git a/base/app/plieuwski_seq.inc.c b/base/app/plieuwski_seq.inc.c
 new file mode 100644
-index 0000000..427fad0
+index 0000000..d924fd6
 --- /dev/null
 +++ b/base/app/plieuwski_seq.inc.c
 @@ -0,0 +1,287 @@
@@ -67,7 +67,7 @@ index 0000000..427fad0
 +    publish_accent(t);
 +    t->gate = 1;
 +    publish_gate(t);
-+    seq_note_on(t, pq_note(t), t->pq.acc ? TD3_VEL_ACCENT : 0x50);
++    seq_note_on(t, pq_note(t), t->pq.acc ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
 +    t->pq.aud = 1;
 +}
 +static void pq_audition_off(td3_t *t)
@@ -102,7 +102,7 @@ index 0000000..427fad0
 +    publish_accent(t);
 +    t->gate = 1;
 +    publish_gate(t);
-+    seq_note_on(t, (int)p, t->accent ? TD3_VEL_ACCENT : 0x50);
++    seq_note_on(t, (int)p, t->accent ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
 +    t->pq.aud = 1;
 +}
 +static void pq_begin(td3_t *t) /* first event after entering PITCH MODE */
@@ -292,7 +292,7 @@ index 0000000..427fad0
 +    }
 +}
 diff --git a/base/app/td3.c b/base/app/td3.c
-index 4ba6ae0..b7a62e6 100644
+index 4ba6ae0..4358f7b 100644
 --- a/base/app/td3.c
 +++ b/base/app/td3.c
 @@ -110,6 +110,15 @@ static void publish_led(td3_t *t)
@@ -336,7 +336,7 @@ index 4ba6ae0..b7a62e6 100644
              t->gate = 1; /* gate-off-request flag 0x20001450 is clear while running */
              publish_gate(t);
 -            uint8_t vel = acc ? 0x70 : 0x50;
-+            uint8_t vel = acc ? TD3_VEL_ACCENT : 0x50;
++            uint8_t vel = acc ? TD3_VEL_ACCENT : TD3_VEL_NORMAL;
              if (t->seq.slide_state == 0) {
                  seq_note_on(t, pitch, vel);
              } else {
@@ -355,7 +355,7 @@ index 4ba6ae0..b7a62e6 100644
          publish_gate(t);
          t->seq.slide_state = (t->pat[0x21] != 0) ? 1 : 0;
 -        seq_note_on(t, pitch, acc ? 0x70 : 0x50);
-+        seq_note_on(t, pitch, acc ? TD3_VEL_ACCENT : 0x50);
++        seq_note_on(t, pitch, acc ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
          t->seq.note_idx = 1;
          t->seq.step = 1;
      }
@@ -466,24 +466,26 @@ index 4ba6ae0..b7a62e6 100644
                  drain_clock(t);
              }
 diff --git a/base/include/td3.h b/base/include/td3.h
-index 45a8916..7b039d0 100644
+index 45a8916..268ebc7 100644
 --- a/base/include/td3.h
 +++ b/base/include/td3.h
-@@ -9,7 +9,13 @@
+@@ -9,7 +9,15 @@
  
  #define TD3_CPU_HZ            168000000u
  #define TD3_KEY_COUNT         24u
 +#ifdef TD3_PLIEUWSKI
 +#define TD3_PATTERN_BYTES     0x40u   /* 0x38 stock bytes + 16 cutoff nibbles */
 +#define TD3_VEL_ACCENT        125u
++#define TD3_VEL_NORMAL        63u
 +#else
  #define TD3_PATTERN_BYTES     0x38u
 +#define TD3_VEL_ACCENT        0x70u
++#define TD3_VEL_NORMAL        0x50u
 +#endif
  #define TD3_TRACK_ENTRIES     0xFAu   /* max track entries */
  #define TD3_TRACK_BYTES       0xFDu   /* 250 entries + len (+0xFA) + saved pos (+0xFB) */
  #define TD3_EEPROM_TRACK_BASE 0x1000u /* + track_index*0x100, 7 tracks */
-@@ -106,6 +112,7 @@ typedef struct {
+@@ -106,6 +114,7 @@ typedef struct {
      void (*slide)(void *ctx, uint8_t on);      /* PA3 */
      void (*midi_out)(void *ctx, uint8_t byte); /* USART0 DATA */
      void (*usb_out)(void *ctx, uint8_t byte);  /* USB MIDI IN endpoint packet bytes */
@@ -491,7 +493,7 @@ index 45a8916..7b039d0 100644
  } td3_io_t;
  
  /* Sequencer state (mirrors the stock player struct at 0x20000418; docs/MAP.md). */
-@@ -266,6 +273,19 @@ typedef struct td3 {
+@@ -266,6 +275,19 @@ typedef struct td3 {
  
      td3_seq_t seq;
  
@@ -529,7 +531,7 @@ index 6584f02..2d5d317 100755
      if [ -z "$GCC" ]; then
 diff --git a/tests/plieuwski_seq.c b/tests/plieuwski_seq.c
 new file mode 100644
-index 0000000..38dd06d
+index 0000000..9fefd60
 --- /dev/null
 +++ b/tests/plieuwski_seq.c
 @@ -0,0 +1,55 @@
@@ -572,7 +574,7 @@ index 0000000..38dd06d
 + /* playback */
 + tap(2);tap(4);dn(8);tap(19);dn(3);tap(16);up(3);up(8);tap(9);dn(11);tap(19);up(11);tap(2);
 + mn=0; OK(T.pat[0x32]==4); dn(1);ms(100);up(1);ms(4000);
-+ unsigned a=find(0x90,0x24,80),b=find(0x90,0x28,125),c=find(0x90,0x2b,125),d=find(0x90,0x29,80);
++ unsigned a=find(0x90,0x24,63),b=find(0x90,0x28,125),c=find(0x90,0x2b,125),d=find(0x90,0x29,63);
 + OK(a>=4&&b>=4&&c>=4&&d>=4); OK(a-d<=1); OK(find(0xb0,74,80)>=4&&find(0xb0,74,0)>=4&&find(0xb0,74,127)==0); OK(find(0x90,0x28,112)==0);
 + int good=1;for(unsigned i=3;i+2<mn;i++)if(m[i]==0x90&&m[i+1]==0x28)good&=(m[i-3]==0xb0&&m[i-1]==80); OK(good); /* CC right before note */
 + int nl=0;for(unsigned i=0;i+2<mn;i++)nl+=(m[i]==0x90); printf("notes %d a%u b%u c%u d%u bpm%u\n",nl,a,b,c,d,T.bpm);

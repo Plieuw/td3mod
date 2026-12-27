@@ -36,6 +36,7 @@ call(0x8005152,0x80076fc,'hk_rand'); call(0x80051a4,0x80076fc,'hk_rand'); call(0
 call(0x800807e,0x8007e04,'hk_note_on'); call(0x8007f8a,0x8007e04,'hk_note_on'); call(0x8008074,0x8007e58,'hk_note_leg')
 put(0x8003b06,bytes.fromhex('10b50c46'),br(0x8003b06,sym['hk_ee_write'],False))
 put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.fromhex('7027'),bytes.fromhex('7d27'))
+put(0x800805e,bytes.fromhex('5021'),bytes.fromhex('3f21')); put(0x8007f72,bytes.fromhex('5027'),bytes.fromhex('3f27')) # gewone noten: 63
 add=open(O/'pq.bin','rb').read(); add+=b'\0'*(-len(add)%4)
 img+=add; open(O/'patched.bin','wb').write(img)
 data=json.dumps({'patches':patches,'add':add.hex(),'cc':sym['cc_cfg']-B,'crcIn':zlib.crc32(orig),'crcOut':zlib.crc32(img)},separators=(',',':'))
