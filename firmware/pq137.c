@@ -1,6 +1,6 @@
 /* plieuwski sequencer add-on for the TD-3 / TD-3-MO 1.3.7 application.
  * Lives in free flash behind the stock image; stock code is reached by address.
- * SPDX-License-Identifier: MPL-2.0 */
+ * SPDX-License-Identifier: MIT */
 #include <stdint.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile uint32_t v32;
 #define M8(a)  (*(volatile u8 *)(a))

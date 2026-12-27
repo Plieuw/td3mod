@@ -87,4 +87,4 @@ python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: pl
 
 [td3-base en td3-re](https://github.com/garyburton) van Gary Burton, de [jamtronix-wiki](https://wiki.jamtronix.com/td-3/) en het onderzoek van [rv0](https://rv0.be) en [303patterns](https://303patterns.com/td3-midi.html).
 
-Licentie: MPL-2.0. Bevat geen firmware van Behringer. Niet verbonden aan Behringer; TD-3 is een merk van Behringer.
+Licentie: MIT, behalve `browserproef/`: die bevat aangepaste code van td3-base en blijft MPL-2.0 (zie `browserproef/LICENSE.txt`). Bevat geen firmware van Behringer. Niet verbonden aan Behringer; TD-3 is een merk van Behringer.
