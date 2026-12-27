@@ -2,7 +2,7 @@
 
 Aangepaste sequencer voor de Behringer TD-3-MO, door plieuwski. De code wordt toegevoegd aan de officiële firmware 1.3.7.
 
-> **Nog niet op een echt apparaat getest, alleen in een emulator.** Start de firmware niet op, dan werkt terugzetten via USB niet en heb je een SWD-programmer nodig. De originele TD-3-MO-software 2.0.1 is niet te downloaden: na elke flash kun je alleen terug naar 1.3.7.
+> **Getest op één echte TD-3-MO en in een emulator. Flashen blijft op eigen risico.** Start de firmware niet op, dan werkt terugzetten via USB niet en heb je een SWD-programmer nodig. De originele TD-3-MO-software 2.0.1 is niet te downloaden: na elke flash kun je alleen terug naar 1.3.7.
 
 ## Bediening
 
@@ -47,7 +47,7 @@ Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume
 |---|---|---|---|---|
 | 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 5× (2 octaven + grote terts) | 8× (3 octaven) |
 
-In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en is nog niet op een echt apparaat gehoord. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
+In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
 
 Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO en effecten staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
 
