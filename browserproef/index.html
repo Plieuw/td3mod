@@ -62,7 +62,7 @@ footer{margin-top:28px;font-size:14px;color:var(--soft)}a{color:inherit}
 <li>Houd een noot vast. Kies DOWN of UP, ACCENT en SLIDE.</li>
 <li>Houd ook FUNCTION vast en tik een toets voor de cutoff: lage C (0) volgt de knop, hoge C (80) zet het filter het verst open. De cutoff-knop blijft altijd werken. FUNCTION met UP of DOWN regelt per stap. Heb je de noot al losgelaten, dan geldt het voor de laatst ingevoerde noot.</li>
 <li>Tik WRITE / NEXT voor elke 1/16 extra lengte en laat de noot los.</li>
-<li>TIME MODE lang is een rust, twee keer kort is legato. BACK wist de laatste step.</li>
+<li>Zonder noot vast: TIME MODE kort is note off, lang is slide op de laatste noot. WRITE / NEXT maakt de laatste noot langer. BACK wist de laatste step.</li>
 <li>Tik weer op PITCH MODE om op te slaan. Daarbuiten kiezen de witte toetsen patroon 1 tot en met 8.</li></ol>
 <h2>Geluid en tempo</h2>
 <div class="kn" id="kn"></div>
@@ -142,7 +142,8 @@ function draw(){
  else t=`Patroon ${S(11)+1}, ${len} steps. PITCH MODE begint een nieuwe invoer.`;
  $('line').textContent=t;$('grid').setAttribute('aria-label',t);
  $('start').textContent=play?'Stop':'Start';$('start').classList.toggle('on',!!play);
- const lit={2:ui==1,20:ui==2,3:open&&S(5),17:open&&S(2)<24,18:open&&S(2)>36,19:open&&S(3),21:open&&S(4)};
+ const n0=mask&&!blank?ni:-1;
+ const lit={2:ui==1,20:ui==2,3:open&&S(5),17:open&&S(2)<24,18:open&&S(2)>36,19:open&&S(3),21:open?S(4):ui==1&&n0>=0&&P(33+n0)&127&&P(33+n0)<2};
  for(const k in lit)btn[k].classList.toggle('lit',!!lit[k]);
  $('o-tempo').textContent=S(12)+' bpm'}
 function save(){const a=[];for(let i=0;i<512;i++)a.push(m._td3_web_eeprom_at(i));const s=a.join();if(s!=saved){saved=s;try{localStorage.setItem('pq-patterns',s)}catch{}}}

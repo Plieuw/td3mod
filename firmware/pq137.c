@@ -54,7 +54,7 @@ struct st {
     u32 own;
     u16 tm_n, pwm_base;
     u8 in, fresh, open, key, semi, acc, slide, val, len, aud, pos, nidx;
-    u8 tm_down, tm_long, tm_taps, applied, midi;
+    u8 tm_down, tm_long, applied, midi;
     signed char oct;
     u8 pend, cc_on, cc_last;
 };
@@ -277,7 +277,7 @@ static void leave(void)
 static int held(u32 id) { return KEY(id) >= 3; }
 static int down(u32 id)
 {
-    if (id != K_TIME) S.tm_taps = S.tm_down = 0;
+    if (id != K_TIME) S.tm_down = 0; /* another key cancels the TIME gesture */
     int fn = held(K_FN);
     if (id >= 4 && id <= 16) {
         u8 semi = (u8)(id - 4u);
@@ -307,7 +307,10 @@ static int down(u32 id)
     }
     case K_ACC:   if (!S.open) return !S.fresh; S.acc ^= 1; aud_on(); return 1;
     case K_SLIDE: if (!S.open) return !S.fresh; S.slide ^= 1; return 1;
-    case K_WRITE: if (!S.open) return !S.fresh; if (S.len < room()) S.len++; return 1;
+    case K_WRITE:
+        if (!S.open) { if (S.fresh) return 0; if (S.pos && room()) step(kind(S.pos - 1u) ? 1 : 0); return 1; } /* last note longer */
+        if (S.len < room()) S.len++;
+        return 1;
     case K_BACK:  if (S.open) return 1; if (S.fresh) return 0; undo(); return 1;
     case K_FN:    return 1; /* never leaves PITCH MODE: only selects cutoff */
     case K_PITCH: leave(); return 1;
@@ -321,12 +324,9 @@ static void up(u32 id)
     if (S.open) { if (id == S.key) commit(); }
     else if (id >= 4 && id <= K_UP) aud_off(); /* end of cutoff preview */
     if (id == K_TIME && S.tm_down) {
-        S.tm_down = 0; S.tm_n = 0;
-        if (S.tm_long) { S.tm_long = 0; return; }
-        if (++S.tm_taps >= 2) {
-            S.tm_taps = 0;
-            if (!S.fresh && S.pos && room()) step(kind(S.pos - 1u) ? 1 : 0);
-        }
+        S.tm_down = 0;
+        if (!S.tm_long && room()) { begin(); step(0); } /* short: note off */
+        S.tm_long = 0;
     }
 }
 static void leds(void)
@@ -342,6 +342,7 @@ static void leds(void)
         if (S.oct > 0) w |= 0x100;
         if (S.oct < 0) w |= 0x200;
     }
+    else if (S.tm_down && S.tm_long && S.nidx && PAT[0x20 + S.nidx]) w |= 0x20; /* show the slide */
     LEDS = w;
 }
 
@@ -353,7 +354,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         if (!PLAYING) both(0);
     } else if (!S.in) {
         S.in = S.fresh = 1;
-        S.open = S.pos = S.nidx = S.tm_down = S.tm_long = S.tm_taps = 0;
+        S.open = S.pos = S.nidx = S.tm_down = S.tm_long = 0;
     }
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
@@ -372,13 +373,9 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         if (S.tm_n < 1000) S.tm_n++;
         if (S.tm_down) {
             if (!S.tm_long && S.tm_n >= 80) { /* 400 ms */
-                S.tm_long = 1; S.tm_taps = 0;
-                if (room()) { begin(); step(0); }
+                S.tm_long = 1; /* long: slide of the last note on/off */
+                if (!S.fresh && S.nidx) { PAT[0x20 + S.nidx] ^= 1; DIRTY = 1; ev = 1; }
             }
-        } else if (S.tm_taps && S.tm_n >= 60) { /* 300 ms */
-            S.tm_taps = 0;
-            leave();
-            fake(K_TIME);
         }
     }
     if (S.in && (ev || S.open) && !(S.fresh && !S.open)) leds();

@@ -1,15 +1,14 @@
 diff --git a/base/app/plieuwski_seq.inc.c b/base/app/plieuwski_seq.inc.c
 new file mode 100644
-index 0000000..d924fd6
+index 0000000..eaf6065
 --- /dev/null
 +++ b/base/app/plieuwski_seq.inc.c
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,288 @@
 +/* plieuwski sequencer for td3-base: hold-to-edit step entry, step cutoff (CC 74),
 + * pattern length = number of entered steps, accent velocity 125.
 + * Included by td3.c when TD3_PLIEUWSKI is defined.
 + * SPDX-License-Identifier: MPL-2.0 */
 +#define PQ_LONG  ((uint64_t)TD3_CPU_HZ * 400u / 1000u)
-+#define PQ_MULTI ((uint64_t)TD3_CPU_HZ * 300u / 1000u)
 +#define PQ_CC    74u
 +
 +#define PQ_CUT_MAX 80u /* leaves room for the CUTOFF knob */
@@ -151,10 +150,10 @@ index 0000000..d924fd6
 +    pq_begin(t);
 +    pq_step(t, 0);
 +}
-+static void pq_legato(td3_t *t)
++static void pq_longer(td3_t *t) /* last note 1/16 longer */
 +{
 +    if (t->pq.fresh || !t->pq.pos || !pq_room(t)) return;
-+    /* nothing sounds after a rest, so a legato step there stays silent */
++    /* nothing sounds after a rest, so that step stays silent */
 +    pq_step(t, pattern_step_kind(t, (uint8_t)(t->pq.pos - 1u)) == 0 ? 0 : 1);
 +}
 +static void pq_undo(td3_t *t)
@@ -173,7 +172,7 @@ index 0000000..d924fd6
 +    t->pq.fresh = 1;
 +    t->pq.open = t->pq.aud = 0;
 +    t->pq.pos = t->pq.nidx = 0;
-+    t->pq.tm_down = t->pq.tm_long = t->pq.tm_taps = 0;
++    t->pq.tm_down = t->pq.tm_long = 0;
 +}
 +static void pq_leave(td3_t *t, uint8_t ui)
 +{
@@ -191,7 +190,7 @@ index 0000000..d924fd6
 +{
 +    if (t->mode != TD3_MODE_PATTERN_WRITE || t->ui != TD3_UI_PITCH || t->settings_ui ||
 +        t->service_mode || t->seq.tap_mode) return 0;
-+    if (id != TD3_KEY_TIME_MODE) t->pq.tm_taps = t->pq.tm_down = 0; /* another key cancels a TIME gesture */
++    if (id != TD3_KEY_TIME_MODE) t->pq.tm_down = 0; /* another key cancels a TIME gesture */
 +    int fn = t->key_down[TD3_KEY_FUNCTION];
 +    if (id >= TD3_KEY_KB_FIRST && id <= 16) {
 +        uint8_t semi = (uint8_t)td3_key_to_semitone(id);
@@ -237,7 +236,11 @@ index 0000000..d924fd6
 +        t->pq.slide ^= 1;
 +        return 1;
 +    case TD3_KEY_WRITE_NEXT:
-+        if (!t->pq.open) return !t->pq.fresh; /* fresh: stock browsing still works */
++        if (!t->pq.open) {
++            if (t->pq.fresh) return 0; /* stock browsing still works */
++            pq_longer(t);
++            return 1;
++        }
 +        if (t->pq.len < pq_room(t)) t->pq.len++;
 +        return 1;
 +    case TD3_KEY_BACK:
@@ -270,25 +273,23 @@ index 0000000..d924fd6
 +    else if (!t->pq.open && id >= TD3_KEY_KB_FIRST && id <= TD3_KEY_UP) pq_audition_off(t);
 +    if (id == TD3_KEY_TIME_MODE && t->pq.tm_down) {
 +        t->pq.tm_down = 0;
-+        if (t->pq.tm_long) { t->pq.tm_long = 0; return; }
-+        if (++t->pq.tm_taps >= 2u) { t->pq.tm_taps = 0; pq_legato(t); }
-+        else t->pq.tm_at = t->now + PQ_MULTI;
++        if (!t->pq.tm_long) pq_rest(t); /* short: note off */
++        t->pq.tm_long = 0;
 +    }
 +}
 +
 +static void pq_tick(td3_t *t) /* 5 ms scan */
 +{
-+    if (t->ui != TD3_UI_PITCH) { t->pq.tm_down = t->pq.tm_taps = 0; return; }
++    if (t->ui != TD3_UI_PITCH) { t->pq.tm_down = 0; return; }
 +    if (t->pq.tm_down) {
 +        if (!t->pq.tm_long && t->now >= t->pq.tm_at) {
 +            t->pq.tm_long = 1;
-+            t->pq.tm_taps = 0;
-+            pq_rest(t);
++            if (!t->pq.fresh && t->pq.nidx) { /* long: slide of the last note on/off */
++                t->pat[0x20 + t->pq.nidx] ^= 1;
++                t->pattern_dirty = 1;
++            }
 +            publish_led(t);
 +        }
-+    } else if (t->pq.tm_taps && t->now >= t->pq.tm_at) {
-+        t->pq.tm_taps = 0;
-+        pq_leave(t, TD3_UI_TIME); /* single short press: normal TIME MODE */
 +    }
 +}
 diff --git a/base/app/td3.c b/base/app/td3.c
@@ -466,7 +467,7 @@ index 4ba6ae0..4358f7b 100644
                  drain_clock(t);
              }
 diff --git a/base/include/td3.h b/base/include/td3.h
-index 45a8916..268ebc7 100644
+index 45a8916..943dde7 100644
 --- a/base/include/td3.h
 +++ b/base/include/td3.h
 @@ -9,7 +9,15 @@
@@ -503,7 +504,7 @@ index 45a8916..268ebc7 100644
 +        uint8_t open, key, semi, acc, slide, cut, len, aud; /* step being held */
 +        int8_t oct;
 +        uint8_t pos, nidx;        /* steps / notes entered */
-+        uint8_t tm_down, tm_long, tm_taps;
++        uint8_t tm_down, tm_long;
 +        uint64_t tm_at;
 +        uint8_t cc_now, cc_base;
 +        uint32_t own;             /* keys whose release belongs to the step entry */
@@ -531,7 +532,7 @@ index 6584f02..2d5d317 100755
      if [ -z "$GCC" ]; then
 diff --git a/tests/plieuwski_seq.c b/tests/plieuwski_seq.c
 new file mode 100644
-index 0000000..9fefd60
+index 0000000..e2b3ca2
 --- /dev/null
 +++ b/tests/plieuwski_seq.c
 @@ -0,0 +1,55 @@
@@ -550,7 +551,7 @@ index 0000000..9fefd60
 + td3_boot_init_eeprom(ee,sizeof ee,1);td3_init(&T,&io,ee,sizeof ee);td3_set_adc(&T,0,2000);td3_set_adc(&T,1,0xe00);td3_set_adc(&T,2,0x200);ms(50);}
 +static int kind(int s){int r=(T.pat[0x36]|T.pat[0x37]<<8)>>s&1,k=(T.pat[0x34]|T.pat[0x35]<<8)>>s&1;return r?0:k?2:1;}
 +static int cut(int i){int b=T.pat[0x38+i/2];return i&1?b>>4:b&15;}
-+static void rest(void){dn(20);ms(450);up(20);} static void leg(void){tap(20);tap(20);}
++static void rest(void){tap(20);} static void leg(void){tap(23);}
 +static unsigned find(int st,int a,int b){unsigned c=0;for(unsigned i=0;i+2<mn;i++)if(m[i]==st&&m[i+1]==a&&(b<0||m[i+2]==b))c++;return c;}
 +int main(void){
 + boot(); OK(T.mode==TD3_MODE_PATTERN_WRITE);
@@ -581,7 +582,7 @@ index 0000000..9fefd60
 + /* live re-entry while playing */
 + tap(2);tap(4);tap(4);tap(4);ms(1500);tap(2);OK(T.pat[0x32]==3&&T.seq.active); dn(1);ms(100);up(1);OK(!T.seq.active&&T.pq.cc_now==0);
 + /* single TIME press opens TIME MODE; PITCH then START saves */
-+ tap(2);tap(20);ms(400);OK(T.ui==TD3_UI_TIME); tap(3);OK(T.ui==TD3_UI_NORMAL);
++ tap(2);tap(4);dn(20);ms(450);OK(T.pat[0x21]==1);up(20);OK(T.pat[0x32]==1&&T.ui==TD3_UI_PITCH);dn(20);ms(450);up(20);OK(T.pat[0x21]==0);tap(2);tap(20);ms(400);OK(T.ui==TD3_UI_TIME); tap(3);OK(T.ui==TD3_UI_NORMAL);
 + tap(2);tap(4);tap(3);OK(T.ui==TD3_UI_PITCH&&T.pat[0x32]==1); dn(3);dn(11);OK(T.gate&&T.pq.cc_now==47);up(11);up(3);OK(cut(0)==8&&!T.gate&&T.ui==TD3_UI_PITCH&&T.pat[0x32]==1);dn(3);tap(17);up(3);OK(cut(0)==7);tap(2);OK(T.ui==TD3_UI_NORMAL&&!T.pattern_dirty);
 + uint8_t cc[3]={0xb0,74,20};td3_midi_rx(&T,cc,3);OK(T.pq.cc_base==20);
 + /* switch mode while a note is held */

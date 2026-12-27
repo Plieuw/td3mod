@@ -7,8 +7,9 @@ b.tap(4); let p=b.pat(); ok(p[0x32]==1&&p[1]==0x18&&p[0x34]==1,'note1 '+p.join()
 b.dn(8);b.tap(18);b.tap(19);b.tap(21);console.log('leds',b.ledWord.toString(16),b.u32(0x20000398).toString(16),b.u32(0x20000394).toString(16));b.dn(3);b.tap(16);ok(b.pwm()==0xfbf+Math.floor((0x1a3f-0xfbf)*80/127),'pwm80 '+b.pwm());b.up(3);b.tap(23);b.tap(23);b.up(8);
 p=b.pat(); ok(p[2]==40&&p[0x12]==1&&p[0x22]==1&&p[0x32]==4&&b.cut()[1]==13,'note2 '+p.join()+' '+b.cut()); ok(b.pwm()==base,'pwm back'); console.log(midi(b));
 ok(b.r8(0x20000364)==1,'still pitch');
-b.dn(20);b.ms(430);b.up(20); ok(b.pat()[0x32]==5&&(b.pat()[0x36]&16),'rest');
-b.dn(9);b.tap(17);b.up(9); b.tap(20);b.tap(20); p=b.pat(); ok(p[3]==17&&p[0x32]==7&&!(p[0x34]&64)&&!(p[0x36]&64),'legato '+p.join());
+b.tap(20); ok(b.pat()[0x32]==5&&(b.pat()[0x36]&16),'rest');
+b.dn(9);b.tap(17);b.up(9); b.tap(23); p=b.pat(); ok(p[3]==17&&p[0x32]==7&&!(p[0x34]&64)&&!(p[0x36]&64),'legato '+p.join());
+b.dn(20);b.ms(430);ok(b.pat()[0x23]==1&&b.pat()[0x32]==7,'TIME lang = slide op laatste noot');b.up(20);ok(b.pat()[0x32]==7,'geen extra step');b.dn(20);b.ms(430);b.up(20);ok(b.pat()[0x23]==0,'TIME lang nogmaals = slide uit');
 b.tap(4); b.tap(22); ok(b.pat()[0x32]==7,'undo');
 b.dn(13);b.dn(3);b.tap(6);b.up(13);b.up(3); ok(b.pat()[0x32]==8&&b.cut()[3]==3&&b.r8(0x20000364)==1,'fn after');
 b.tap(9);b.dn(3);b.dn(11);ok(b.pwm()>base,'cutoff hoorbaar na loslaten');b.up(11);b.up(3);ok(b.r8(0x20000364)==1&&b.pat()[0x32]==9&&b.cut()[4]==8&&b.pwm()==base&&!((b.gpio[1].octl>>5)&1),'FUNCTION+toets na loslaten '+b.cut());
@@ -19,7 +20,7 @@ ok(keep.every((x,i)=>b.eeprom[i]==x),'eeprom'); console.log('tail',[...b.eeprom.
 b.tap(6); ok(b.cut().every(x=>x==15||x==0),'other pat'); b.tap(4); ok(''+b.cut()==''+kc&&''+b.pat()==''+keep,'reload');
 midi(b); const seen=new Set; b.dn(1); b.ms(100); b.up(1); for(let i=0;i<400;i++){b.ms(5);seen.add(b.pwm())} console.log(midi(b).slice(0,14).join(' | ')); console.log('pwm values',[...seen]);
 ok(b.r8(0x20000428)==1,'playing'); b.dn(1);b.ms(100);b.up(1); ok(b.r8(0x20000428)==0&&b.pwm()==base,'stop');
-b.tap(2);b.tap(20);b.ms(400); ok(b.r8(0x20000364)==2,'time mode '+b.r8(0x20000364)); b.tap(3); ok(b.r8(0x20000364)==0,'normal');
+b.tap(20);b.ms(400); ok(b.r8(0x20000364)==2,'time mode '+b.r8(0x20000364)); b.tap(3); ok(b.r8(0x20000364)==0,'normal');
 // START straight from step entry
 b.tap(2);b.tap(4);b.tap(8);b.dn(1);b.ms(120);b.up(1);b.ms(400); ok(b.r8(0x20000428)==1&&b.pat()[0x32]==2,'start from entry'); b.dn(1);b.ms(100);b.up(1);
 console.log(n,'checks',f,'failed',(Date.now()-t)/1000,'s'); fs.writeFileSync('build/ee1.bin',b.eeprom);

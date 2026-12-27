@@ -18,9 +18,9 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + WRITE/NEXT tikken | Per tik 1/16 langer |
 | Noot loslaten | Naar de volgende step |
-| TIME MODE lang | Rust |
-| TIME MODE 2x kort | Legato: vorige noot 1/16 langer |
-| TIME MODE 1x kort | Gewone time mode |
+| TIME MODE kort | Note off (rust) |
+| TIME MODE lang | Slide op de laatst ingevoerde noot aan / uit |
+| WRITE/NEXT zonder noot | Laatste noot 1/16 langer |
 | BACK | Laatste step wissen |
 | PITCH MODE | Opslaan en klaar (FUNCTION sluit niet meer af) |
 | START | Opslaan en afspelen |
