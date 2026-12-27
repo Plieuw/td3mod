@@ -26,13 +26,11 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
 
-## Firmware maken
+## Installeren
 
-1. Open `TD-3-MO-plieuwski-firmwaremaker.html` op een computer. Je vindt hem onder Actions, bij de laatste geslaagde build.
-2. Kies de officiële Behringer-update 1.3.7 (.syx).
-3. Bewaar het nieuwe bestand.
+Open **https://plieuw.github.io/td3mod/** in Chrome of Edge op een computer en volg de stappen. De pagina maakt de firmware uit de officiële 1.3.7 en zet hem via USB op het apparaat.
 
-Flash eerst de gewone 1.3.7 en controleer geluid, knoppen en filter. Een reservekopie met SynthTribe bevat de cutoffwaarden niet.
+Installeer eerst de gewone 1.3.7 en controleer geluid, knoppen en filter. Een reservekopie met SynthTribe bevat de cutoffwaarden niet. De speelbare proef staat op https://plieuw.github.io/td3mod/proef/.
 
 ## Zelf bouwen
 
@@ -43,17 +41,18 @@ sh tests/extern.sh
 python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
 node tests/invoer.mjs
 node tests/opslag.mjs
+python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
 ## Indeling
 
 - `firmware/pq137.c`: de nieuwe sequencer. `CUT_MAX` en `VEL_ACC` bovenin zijn het cutoffmaximum en de accentvelocity.
-- `firmware/build.py`: bouwt de code en de firmwaremaker, en legt vast welke plekken in 1.3.7 worden aangepast.
+- `firmware/build.py`: bouwt de code en de webinstaller, en legt vast welke plekken in 1.3.7 worden aangepast.
 - `tests/`: draait de firmware op een geëmuleerd MO-bord. `vergelijk.mjs` vergelijkt met het origineel.
 - `browserproef/`: speelbare proef. Start met `python3 -m http.server` in die map. Deze gebruikt een aangepaste td3-base; de wijzigingen staan in `bron.txt`.
 
 ## Met dank aan
 
-[td3-base en td3-re](https://github.com/garyburton) van Gary Burton, de [jamtronix-wiki](https://wiki.jamtronix.com/td-3/) en het onderzoek van [rv0](https://rv0.be).
+[td3-base en td3-re](https://github.com/garyburton) van Gary Burton, de [jamtronix-wiki](https://wiki.jamtronix.com/td-3/) en het onderzoek van [rv0](https://rv0.be) en [303patterns](https://303patterns.com/td3-midi.html).
 
 Licentie: MPL-2.0. Bevat geen firmware van Behringer. Niet verbonden aan Behringer; TD-3 is een merk van Behringer.

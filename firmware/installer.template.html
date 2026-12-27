@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TD-3-MO plieuwski installer</title>
+<style>:root{color-scheme:light dark;--k:#141514;--p:#eceeec;--hot:#ff4a1c}*{box-sizing:border-box}body{font:17px/1.5 Arial,sans-serif;max-width:680px;margin:auto;padding:20px 16px 60px;background:light-dark(#d3d6d4,#222423);color:light-dark(#141514,#eceeec)}h1{font-size:28px;line-height:1.15;margin:0 0 8px}h2{font-size:20px;margin:30px 0 8px}
+button,.pick{font:inherit;display:inline-block;background:var(--hot);color:var(--k);font-weight:700;padding:12px 18px;min-height:48px;border:0;border-radius:6px;cursor:pointer}button.alt{background:none;color:inherit;border:2px solid;font-weight:600}button:disabled{opacity:.4;cursor:default}:focus-visible,.pick:focus-within{outline:3px solid #2b7cff;outline-offset:2px}.pick input{position:absolute;opacity:0;width:1px}
+label.row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}label.row input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--hot)}select{font:inherit;width:100%;min-height:44px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.w{background:var(--k);color:var(--p);padding:2px 16px;border-radius:6px}.st{font-weight:600;min-height:26px;margin:10px 0}progress{width:100%;height:22px;accent-color:var(--hot)}#log{white-space:pre-wrap;font-size:14px}a{color:inherit}.btns{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}</style></head><body>
+<h1>TD-3-MO plieuwski installer</h1>
+<p>Zet de nieuwe sequencer op je TD-3-MO vanuit je browser. Gebruik Chrome of Edge op een computer.</p>
+<div class="w"><p><b>Nog nooit op een echt apparaat getest.</b> Start de nieuwe firmware niet op, dan is herstel alleen mogelijk met een programmer in het apparaat. De originele software 2.0.1 ben je na elke flash kwijt, ook na de gewone 1.3.7.</p></div>
+<h2>1. Kies de officiële firmware</h2>
+<p>Download Behringers 1.3.7 (.syx) via <a href="https://archive.org/download/behringer-td-3-firmware-1.3.7">archive.org</a> en kies dat bestand hier. Het blijft op je computer.</p>
+<label class="pick"><input type="file" id="f"><span>Kies de 1.3.7 .syx</span></label><p class="st" id="fs" role="status"></p>
+<h2>2. Wat wil je installeren?</h2>
+<label class="row"><input type="radio" name="v" value="o" checked><span><b>Gewone Behringer 1.3.7.</b> Doe dit eerst en controleer geluid, knoppen en filter.</span></label>
+<label class="row"><input type="radio" name="v" value="p"><span><b>plieuwski-sequencer.</b> Pas als de gewone 1.3.7 goed werkt.</span></label>
+<h2>3. Verbind de TD-3-MO</h2>
+<p>Bewaar eerst je patronen met SynthTribe en sluit SynthTribe af. Sluit de TD-3-MO rechtstreeks aan, zonder hub, en zet hem aan.</p>
+<button id="c">Verbind MIDI</button>
+<div class="two"><label>Van TD-3<select id="pi"></select></label><label>Naar TD-3<select id="po"></select></label></div><p class="st" id="cs" role="status">Niet verbonden.</p>
+<h2>4. Installeren</h2>
+<p>Laat stroom, kabel en dit tabblad met rust tot het klaar is.</p>
+<label class="row"><input type="checkbox" id="ok"><span>Ik snap het risico en flash op eigen verantwoordelijkheid.</span></label>
+<div class="btns"><button id="go" disabled>Installeer</button><button id="re" class="alt" disabled>Verder in updatemodus</button><button id="dl" class="alt" disabled>Bewaar als .syx</button></div>
+<progress id="pg" max="1" value="0" aria-label="Voortgang"></progress><p class="st" id="ms" role="status"></p>
+<p>Branden alle leds al, dan staat de TD-3-MO in updatemodus. Kies de juiste poorten en druk op <b>Verder in updatemodus</b>.</p>
+<details><summary>Technisch logboek</summary><div id="log"></div></details>
+<script>const D=/*PATCH*/;
+const hx=s=>Uint8Array.from(s.match(/../g)||[],h=>parseInt(h,16)),PRE=[0xf0,0,0x20,0x32,0,1,0x0a];
+function crc(u){let c=-1;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xedb88320:0)}return(c^-1)>>>0}
+function frames(u){const o=[];let i=0;for(;;){const s=u.indexOf(0xf0,i);if(s<0)return o;const e=u.indexOf(0xf7,s);if(e<0)throw 0;o.push(u.slice(s,e+1));i=e+1}}
+const split=u=>{const fr=frames(u);if(!fr.length||!fr.every(f=>PRE.every((b,i)=>f[i]==b)))throw 0;return{lead:fr.filter(f=>f[7]!=10&&f[7]!=11),h:fr.find(f=>f[7]==10),bl:fr.filter(f=>f[7]==11)}};
+function decode(u){const{h,bl}=split(u),o=[];if(!h||!bl.length)throw 0;for(const f of bl)for(let i=13;i<f.length-1;i+=2)o.push(((f[i]>>2&15)<<4)|(f[i+1]>>2&15));return Uint8Array.from(o)}
+function make(u){const img=decode(u);if(crc(img)!==D.crcIn)throw 0;const add=hx(D.add),n=new Uint8Array(img.length+add.length);n.set(img);n.set(add,img.length);
+ for(const[a,o,w]of D.patches){hx(o).forEach((b,i)=>{if(n[a+i]!==b)throw 0});n.set(hx(w),a)}if(crc(n)!==D.crcOut)throw 0;
+ const{lead,h,bl}=split(u),nh=h.slice(),sum=n.reduce((a,b)=>a+b,0),per=(bl[0].length-14)/2,out=[...lead,nh];for(let k=0;k<4;k++){nh[9+k]=n.length>>7*k&127;nh[13+k]=sum>>7*k&127}
+ for(let k=0;k*per<n.length;k++){const c=Math.min(per,n.length-k*per),alt=bl[k%(bl.length-1)],t=bl[k]||alt,g=new Uint8Array(14+2*c);g.set(t.slice(0,13));g[9]=k&127;g[10]=k>>7&127;
+  for(let i=0;i<2*c;i++){const s=13+i<t.length-1?t[13+i]:alt[13+i],b=n[k*per+(i>>1)];g[13+i]=(s&0x43)|((i&1?b&15:b>>4)<<2)}g[13+2*c]=0xf7;out.push(g)}
+ const r=new Uint8Array(out.reduce((a,f)=>a+f.length,0));let p=0;for(const f of out){r.set(f,p);p+=f.length}if(crc(decode(r))!==D.crcOut)throw 0;return r}
+
+// ---- update protocol: stop-and-wait, one SysEx message per acknowledgement ----
+const msg=(...b)=>Uint8Array.from([...PRE,...b,0xf7]),sleep=t=>new Promise(r=>setTimeout(r,t)),T=Object.assign({ack:6000,head:20000,gone:8000,back:40000,settle:1500,ver:1500},window.TEST_TIMES);
+class Stop extends Error{}
+const $=i=>document.getElementById(i),log=t=>{$('log').textContent+=new Date().toLocaleTimeString('nl-NL')+' '+t+'\n'},hex=d=>[...d].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+let file=null,out=null,acc=null,busy=false,checked=false;
+const live=m=>[...m.values()].filter(p=>p.state=='connected');
+const say=t=>{$('ms').textContent=t;log(t)};
+let inbox=[],wake=null,bound=null;
+function listen(i){if(bound&&bound!==i)bound.onmidimessage=null;bound=i;if(i)i.onmidimessage=e=>{const d=e.data;if(d[0]!=0xf0||!PRE.every((b,k)=>d[k]==b))return;log('ontvangen '+hex(d));inbox.push(d);wake&&wake()}}
+async function reply(cmds,t){const end=Date.now()+t;for(;;){const k=inbox.findIndex(d=>cmds.includes(d[7]));if(k>=0)return inbox.splice(k,1)[0];const left=end-Date.now();if(left<=0)return null;await new Promise(r=>{const h=setTimeout(r,left);wake=()=>{clearTimeout(h);r()}});wake=null}}
+const port=(m,sel)=>live(m).find(p=>p.id==$(sel).value)||null;
+function pick(m,before){const l=live(m),n=l.filter(p=>/td-?3/i.test(p.name||''));if(n.length==1)return n[0];const f=before?l.filter(p=>!before.has(p.id)):[];return f.length==1?f[0]:null}
+function ports(before,auto){for(const[m,s]of[[acc.inputs,'pi'],[acc.outputs,'po']]){const old=$(s).value,p=auto?pick(m,before):null;$(s).replaceChildren(new Option('Kies een poort',''),...live(m).map(p=>new Option(p.name||p.id,p.id)));$(s).value=p?p.id:live(m).some(x=>x.id==old)?old:''}}
+const ready=()=>{$('go').disabled=busy||!file||!checked||!$('ok').checked;$('re').disabled=busy||!file||!acc||!$('ok').checked;$('dl').disabled=busy||!file;for(const e of document.querySelectorAll('#f,#c,#ok,select,[name=v]'))e.disabled=busy};
+async function version(){const o=port(acc.outputs,'po'),i=port(acc.inputs,'pi');if(!o||!i)return null;await i.open();await o.open();listen(i);inbox=[];o.send(msg(4));const a=await reply([5],T.ver);if(!a||String.fromCharCode(...a.slice(8,13))!='P0DTD')return null;o.send(msg(8,0));const v=await reply([9],T.ver);return v?[...v.slice(9,12)].join('.'):null}
+async function check(){checked=false;$('cs').textContent='TD-3-MO zoeken…';const v=await version().catch(e=>(log(String(e)),null));checked=!!v;$('cs').textContent=v?`TD-3 gevonden, firmware ${v}.`:'Geen antwoord. Kies bij beide lijsten de TD-3-MO en controleer kabel en stroom.';ready()}
+async function step(o,f,t,what){inbox=[];if(o.state!='connected')throw new Stop('De verbinding viel weg bij '+what+'.');o.send(f);const a=await reply([1],t);if(!a)throw new Stop('Geen bevestiging bij '+what+'.');if(a[8]||a[9])throw new Stop('De TD-3 weigerde '+what+'.')}
+async function flash(skip){
+ busy=true;ready();$('pg').value=0;let sent=false,entered=skip,lock=null;
+ try{lock=await navigator.wakeLock?.request('screen').catch(()=>null)}catch{}
+ try{
+  const data=document.querySelector('[name=v]:checked').value=='p'?make(file):file,{h,bl}=split(data),name=data===file?'gewone 1.3.7':'plieuwski-sequencer';
+  if(!h||!bl.length)throw new Stop('Het bestand is onvolledig.');log(`Start: ${name}, ${bl.length} blokken`);
+  if(!skip){
+   const o=port(acc.outputs,'po');if(!o)throw new Stop('Kies eerst de TD-3-MO.');
+   const all=new Set([...live(acc.inputs),...live(acc.outputs)].map(p=>p.id));say('TD-3-MO naar updatemodus. Alle leds gaan aan.');
+   o.send(msg(3,0x30));entered=true;const oid=o.id;let t=Date.now()+T.gone;while(Date.now()<t&&live(acc.outputs).some(p=>p.id==oid))await sleep(50);
+   await sleep(T.settle);t=Date.now()+T.back;let a,b;do{a=pick(acc.inputs,all);b=pick(acc.outputs,all);if(!a||!b)await sleep(100)}while((!a||!b)&&Date.now()<t);
+   ports(all,true);if(!a||!b)throw new Stop('De updatepoort is niet automatisch gevonden. Kies de poorten bij stap 3.');
+  }
+  const o=port(acc.outputs,'po'),i=port(acc.inputs,'pi');if(!o||!i)throw new Stop('Kies bij stap 3 beide poorten.');
+  await i.open();await o.open();listen(i);say('Installatie starten…');await step(o,h,T.head,'de start');sent=true;
+  for(let k=0;k<bl.length;k++){
+   if(k<bl.length-1)await step(o,bl[k],T.ack,`blok ${k+1} van ${bl.length}`);
+   else{ // the unit may reboot before the last acknowledgement gets through
+    inbox=[];o.send(bl[k]);const a=await reply([1],T.ack);if(a&&(a[8]||a[9]))throw new Stop('De TD-3 weigerde het laatste blok.');log(a?'laatste blok bevestigd':'laatste blok zonder bevestiging')}
+   $('pg').value=(k+1)/bl.length;if(k%8==0||k==bl.length-1)$('ms').textContent=`Installeren: ${Math.round((k+1)/bl.length*100)}%`}
+  say('Alles verstuurd. Wachten tot de TD-3-MO opnieuw start…');await sleep(T.settle);let v=null,t=Date.now()+T.back;while(!v&&Date.now()<t){ports(null,true);v=await version().catch(()=>null);if(!v)await sleep(300)}
+  checked=!!v;if(v){say(`Klaar. De TD-3-MO is gestart en meldt versie ${v}.`+(name[0]=='p'?' Ook de plieuwski-versie meldt 1.3.7.':' Controleer nu geluid, knoppen en filter.'));$('cs').textContent=`TD-3 gevonden, firmware ${v}.`}
+  else say('Alles is verstuurd, maar de TD-3-MO antwoordt nog niet. Speelt hij normaal, zet hem dan uit en aan en verbind opnieuw. Branden alle leds nog, druk dan op Verder in updatemodus.');
+ }catch(e){log(String(e));checked=false;say((e instanceof Stop?e.message:'Er ging iets mis: '+(e.message||e))+(sent?' Zet de TD-3-MO niet uit. Kies de gewone 1.3.7 en druk op Verder in updatemodus om opnieuw te beginnen.':entered?' Er is nog niets overschreven. Branden alle leds, druk dan op Verder in updatemodus.':' Er is niets veranderd.'))}
+ finally{lock?.release?.();busy=false;ready()}}
+$('f').onchange=async e=>{file=null;const f=e.target.files[0];if(f)try{const u=new Uint8Array(await f.arrayBuffer());make(u);file=u;$('fs').textContent='Dit is de officiële 1.3.7. Het bestand klopt.'}catch{$('fs').textContent='Dit is niet de officiële 1.3.7. Kies het originele .syx-bestand.'}ready()};
+$('c').onclick=async()=>{if(!navigator.requestMIDIAccess){$('cs').textContent='Deze browser ondersteunt geen MIDI. Gebruik Chrome of Edge op een computer.';return}
+ try{acc=await navigator.requestMIDIAccess({sysex:true})}catch(e){log(String(e));$('cs').textContent='Geen toegang tot MIDI. Sta MIDI met SysEx toe voor deze pagina.';return}
+ acc.onstatechange=()=>{if(!busy){ports(null,false);if(checked&&(!port(acc.outputs,'po')||!port(acc.inputs,'pi'))){checked=false;$('cs').textContent='Verbinding weg. Verbind opnieuw.'}ready()}};ports(null,true);await check()};
+$('pi').onchange=$('po').onchange=()=>{if(port(acc.outputs,'po')&&port(acc.inputs,'pi'))check()};$('ok').onchange=ready;
+$('go').onclick=()=>flash(false);$('re').onclick=()=>flash(true);
+$('dl').onclick=()=>{const p=document.querySelector('[name=v]:checked').value=='p',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p?make(file):file]));a.download=p?'TD-3-MO-plieuwski.syx':'TD-3-1.3.7.syx';a.click()};
+addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});ready();
+</script></body></html>

@@ -13,9 +13,37 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi
       - run: sh tests/extern.sh
       - run: python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
+      - run: pip install --break-system-packages -q playwright && playwright install --with-deps chromium
+      - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
       - run: node tests/invoer.mjs
       - run: node tests/opslag.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: TD-3-MO-plieuwski-firmwaremaker
-          path: build/TD-3-MO-plieuwski-firmwaremaker.html
+          name: TD-3-MO-plieuwski-installer
+          path: build/TD-3-MO-plieuwski-installer.html
+      - run: mkdir -p site && cp build/TD-3-MO-plieuwski-installer.html site/index.html && cp -r browserproef site/proef
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+  pages-instelling:
+    runs-on: ubuntu-24.04
+    permissions: { pages: read }
+    outputs:
+      type: ${{ steps.p.outputs.type }}
+    steps:
+      - id: p
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          t=$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type || echo uit)
+          echo "type=$t" >> "$GITHUB_OUTPUT"; echo "::notice::pages build_type=$t"
+          gh api "repos/$GITHUB_REPOSITORY/pages" -q '"::notice::bron " + (.source.branch // "-") + " " + (.source.path // "-")' || true
+  publiceer:
+    needs: [build, pages-instelling]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.pages-instelling.outputs.type == 'workflow'
+    runs-on: ubuntu-24.04
+    permissions: { pages: write, id-token: write }
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

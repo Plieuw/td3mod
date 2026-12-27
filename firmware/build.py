@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Bouwt de add-on en de firmwaremaker.
+"""Bouwt de add-on en de webinstaller.
 
   python3 firmware/build.py pad/naar/officiele-1.3.7.syx
 
-Uitvoer in build/: patched.bin (alleen voor tests) en de firmwaremaker (HTML).
+Uitvoer in build/: patched.bin (alleen voor tests) en de webinstaller (HTML).
 """
 import hashlib,json,pathlib,struct,subprocess,sys,zlib
 if len(sys.argv)!=2: sys.exit(__doc__)
@@ -38,6 +38,6 @@ put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.
 add=open(O/'pq.bin','rb').read(); add+=b'\0'*(-len(add)%4)
 img+=add; open(O/'patched.bin','wb').write(img)
 data=json.dumps({'patches':patches,'add':add.hex(),'crcIn':zlib.crc32(orig),'crcOut':zlib.crc32(img)},separators=(',',':'))
-maker=(H/'maker.template.html').read_text(encoding='utf-8').replace('/*PATCH*/',data)
-(O/'TD-3-MO-plieuwski-firmwaremaker.html').write_text(maker,encoding='utf-8')
+maker=(H/'installer.template.html').read_text(encoding='utf-8').replace('/*PATCH*/',data)
+(O/'TD-3-MO-plieuwski-installer.html').write_text(maker,encoding='utf-8')
 print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)))
