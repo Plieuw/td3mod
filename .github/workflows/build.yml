@@ -18,6 +18,7 @@ jobs:
       - run: node tests/invoer.mjs
       - run: node tests/opslag.mjs
       - run: node tests/midi.mjs
+      - run: node tests/subdivisie.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: TD-3-MO-plieuwski-installer

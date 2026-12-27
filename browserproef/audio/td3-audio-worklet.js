@@ -25,6 +25,7 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this._voice = new TD3Voice(sampleRate);
+    this._q = [];
 
     this.port.onmessage = (e) => {
       const msg = e.data;
@@ -39,6 +40,12 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
         case 'reset':
           this._voice.reset();
           break;
+        case 'events': { // plieuwski: timed pin changes [ms, pins, cutoff], played ~40 ms later
+          const off = currentTime * 1000 + 40 - msg.now;
+          if (this._off === undefined || Math.abs(off - this._off) > 30) this._off = off;
+          this._q.push(...msg.data);
+          break;
+        }
         // unknown types ignored
       }
     };
@@ -50,6 +57,11 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
     const ch = out[0];
     const n = ch.length;
     for (let i = 0; i < n; i++) {
+      while (this._q.length && this._q[0][0] + this._off <= (currentTime + i / sampleRate) * 1000) {
+        const e = this._q.shift();
+        this._voice.setPins(e[1]);
+        this._voice.setParams({ cutoff: e[2] });
+      }
       ch[i] = this._voice.processSample();
     }
     return true;

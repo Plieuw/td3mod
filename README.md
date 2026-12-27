@@ -11,10 +11,12 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | Handeling | Resultaat |
 |---|---|
 | Noot inhouden | Step staat open |
-| + DOWN / UP | Octaaf lager / hoger |
+| + DOWN / UP tikken | Octaaf lager / hoger |
 | + ACCENT of SLIDE | Aan / uit (accent = velocity 125) |
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
+| + UP (0) vasthouden + toets | Subdivision: de noot herhaalt binnen de step |
+| Noot los, dan UP + toets | Subdivision van de laatst ingevoerde noot |
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + WRITE/NEXT tikken | Per tik 1/16 langer |
 | Noot loslaten | Naar de volgende step |
@@ -26,6 +28,16 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | START | Opslaan en afspelen |
 
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
+
+## Subdivisions
+
+Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triolen op de zwarte.
+
+| C | D | D# | E | F | F# | G | G# | A | B | hoge C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 3 | 4 | 8 | 12 | 16 | 24 | 32 | 64 | 128 |
+
+Tot en met 16 herhaalt MIDI out mee; daarboven gaat er een lange noot uit. De waarden staan in een ongebruikt deel van de EEPROM (0x2000), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoff naar andere synths
 
@@ -73,6 +85,7 @@ python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
 node tests/invoer.mjs
 node tests/opslag.mjs
 node tests/midi.mjs
+node tests/subdivisie.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 

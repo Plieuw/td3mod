@@ -1,9 +1,9 @@
 diff --git a/base/app/plieuwski_seq.inc.c b/base/app/plieuwski_seq.inc.c
 new file mode 100644
-index 0000000..eaf6065
+index 0000000..4ba255e
 --- /dev/null
 +++ b/base/app/plieuwski_seq.inc.c
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,368 @@
 +/* plieuwski sequencer for td3-base: hold-to-edit step entry, step cutoff (CC 74),
 + * pattern length = number of entered steps, accent velocity 125.
 + * Included by td3.c when TD3_PLIEUWSKI is defined.
@@ -25,6 +25,53 @@ index 0000000..eaf6065
 +{
 +    uint8_t *b = &t->pat[0x38 + ((ni & 15u) >> 1)];
 +    *b = (ni & 1u) ? (uint8_t)((*b & 0x0fu) | (v << 4)) : (uint8_t)((*b & 0xf0u) | v);
++}
++
++/* repeats per note: index into the table, straight on white keys, triplets on black */
++static const uint8_t pq_sub_n[11] = { 1, 2, 3, 4, 8, 12, 16, 24, 32, 64, 128 };
++static const uint8_t pq_sub_key[13] = { 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 9, 10 };
++static uint8_t pq_sub_get(const td3_t *t, uint32_t ni)
++{
++    uint8_t b = t->pat[0x40 + ((ni & 15u) >> 1)];
++    b = (ni & 1u) ? (uint8_t)(b >> 4) : (uint8_t)(b & 15u);
++    return b > 10u ? 0u : b;
++}
++static void pq_sub_put(td3_t *t, uint32_t ni, uint8_t v)
++{
++    uint8_t *b = &t->pat[0x40 + ((ni & 15u) >> 1)];
++    *b = (ni & 1u) ? (uint8_t)((*b & 0x0fu) | (v << 4)) : (uint8_t)((*b & 0xf0u) | v);
++}
++static void pq_rat(td3_t *t, uint8_t ix, uint32_t ticks) /* ticks: clock ticks of 6 in this step */
++{
++    uint32_t n = pq_sub_n[ix];
++    if (t->pat[0x31]) ticks += 2u;
++    t->pq.ssub = ix;
++    t->pq.rdur = (uint32_t)(seq_period(t) * ticks / TD3_T14_CYCLES);
++    if (t->pq.rdur < 2u * n) t->pq.rdur = 2u * n;
++    t->pq.racc = t->pq.redge = 0;
++    t->pq.rat = n > 1u;
++    t->pq.rn = n > 1u ? n : 0u;
++    t->pq.rnote = (uint8_t)(t->seq.slide_pending ? t->seq.slide_note : t->seq.midi_note);
++    t->pq.rvel = t->seq.midi_vel;
++}
++static void pq_rat_on(td3_t *t)
++{
++    if (!t->gate) { t->gate = 1; publish_gate(t); }
++    if (pq_sub_n[t->pq.ssub] > 16u || t->seq.note_active) return;
++    seq_note_on(t, (int)t->pq.rnote - 12, t->pq.rvel);
++}
++static void pq_fast(td3_t *t) /* 100 us */
++{
++    uint32_t n = t->pq.rn;
++    if (!n) return;
++    if (!t->seq.active && !t->pq.aud) { t->pq.rn = 0; t->pq.rat = 0; return; }
++    if ((t->pq.racc += 2u * n) < t->pq.rdur) return;
++    t->pq.racc -= t->pq.rdur;
++    if (++t->pq.redge >= 2u * n) { if (!t->pq.aud) { t->pq.rn = 0; return; } t->pq.redge = 0; }
++    if (!(t->pq.redge & 1u)) { pq_rat_on(t); return; }
++    if (t->pq.redge == 2u * n - 1u && t->seq.slide_state && !t->pq.aud) return;
++    if (t->gate) { t->gate = 0; publish_gate(t); }
++    if (n <= 16u && t->seq.note_active) { seq_legato_complete(t); seq_note_off(t); }
 +}
 +
 +static void pq_cutoff(td3_t *t, uint8_t val)
@@ -68,12 +115,15 @@ index 0000000..eaf6065
 +    publish_gate(t);
 +    seq_note_on(t, pq_note(t), t->pq.acc ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
 +    t->pq.aud = 1;
++    pq_rat(t, t->pq.sub, 6);
 +}
 +static void pq_audition_off(td3_t *t)
 +{
 +    if (!t->pq.aud) return;
 +    t->pq.aud = 0;
 +    if (t->seq.active) return;
++    t->pq.rn = 0;
++    t->pq.rat = 0;
 +    t->gate = 0;
 +    publish_gate(t);
 +    if (t->accent) { t->accent = 0; publish_accent(t); }
@@ -82,6 +132,14 @@ index 0000000..eaf6065
 +}
 +
 +/* FUNCTION + key with no note held: cutoff of the last entered note */
++static void pq_last_play(td3_t *t, uint32_t n);
++static void pq_last_sub(td3_t *t, uint8_t ix)
++{
++    if (t->pq.fresh || !t->pq.nidx) return;
++    pq_sub_put(t, t->pq.nidx - 1u, ix);
++    t->pattern_dirty = 1;
++    pq_last_play(t, t->pq.nidx - 1u);
++}
 +static void pq_last_cut(td3_t *t, uint8_t v, int d)
 +{
 +    if (t->pq.fresh || !t->pq.nidx) return;
@@ -93,9 +151,15 @@ index 0000000..eaf6065
 +    }
 +    pq_cut_put(t, n, v);
 +    t->pattern_dirty = 1;
++    pq_last_play(t, n);
++}
++static void pq_last_play(td3_t *t, uint32_t n)
++{
++    uint32_t p = t->pat[1 + n] & 0x7fu;
++    uint8_t v = pq_cut_get(t, n);
 +    if (t->seq.active) return;
 +    if (t->seq.note_active) seq_note_off(t);
-+    pq_cutoff(t, pq_cut_cc(v));
++    pq_cutoff(t, v ? pq_cut_cc(v) : t->pq.cc_base);
 +    publish_cv(t, td3_note_to_cv((int)p));
 +    t->accent = t->pat[0x11 + n];
 +    publish_accent(t);
@@ -103,6 +167,7 @@ index 0000000..eaf6065
 +    publish_gate(t);
 +    seq_note_on(t, (int)p, t->accent ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
 +    t->pq.aud = 1;
++    pq_rat(t, pq_sub_get(t, n), 6);
 +}
 +static void pq_begin(td3_t *t) /* first event after entering PITCH MODE */
 +{
@@ -139,6 +204,7 @@ index 0000000..eaf6065
 +    t->pat[0x11 + n] = t->pq.acc;
 +    t->pat[0x21 + n] = t->pq.slide;
 +    pq_cut_put(t, n, t->pq.cut);
++    pq_sub_put(t, n, t->pq.sub);
 +    t->pq.nidx = (uint8_t)(n + 1u);
 +    pq_step(t, 2);
 +    for (uint8_t i = 1; i < t->pq.len && pq_room(t); i++) pq_step(t, 1);
@@ -200,13 +266,21 @@ index 0000000..eaf6065
 +            return 1;
 +        }
 +        if (fn) { pq_last_cut(t, (uint8_t)(semi + 1u), 0); return 1; }
++        if (t->key_down[TD3_KEY_UP]) { /* UP (0 / triplet) + key: subdivision */
++            uint8_t ix = pq_sub_key[semi];
++            t->pq.upmark = 0;
++            if (ix == 0xffu) return 1;
++            if (t->pq.open) { t->pq.sub = ix; if (t->pq.aud) pq_audition_on(t); }
++            else pq_last_sub(t, ix);
++            return 1;
++        }
 +        pq_commit(t); /* overlapping keys: previous note is finished */
 +        if (!pq_room(t)) return 1;
 +        t->pq.open = 1;
 +        t->pq.key = id;
 +        t->pq.semi = semi;
-+        t->pq.oct = (int8_t)(t->key_down[TD3_KEY_UP] - t->key_down[TD3_KEY_DOWN]);
-+        t->pq.acc = t->pq.slide = t->pq.cut = 0;
++        t->pq.oct = (int8_t)-t->key_down[TD3_KEY_DOWN];
++        t->pq.acc = t->pq.slide = t->pq.cut = t->pq.sub = 0;
 +        t->pq.len = 1;
 +        pq_audition_on(t);
 +        return 1;
@@ -215,6 +289,7 @@ index 0000000..eaf6065
 +    case TD3_KEY_DOWN:
 +    case TD3_KEY_UP: {
 +        int d = id == TD3_KEY_UP ? 1 : -1;
++        t->pq.upmark = 0;
 +        if (!t->pq.open) { if (fn) pq_last_cut(t, 0, d); return 1; } /* else read when the note opens */
 +        if (fn) { /* fine cutoff; also reaches the value of the held key itself */
 +            int c = t->pq.cut ? t->pq.cut + d : t->pq.semi + 1;
@@ -222,6 +297,7 @@ index 0000000..eaf6065
 +            if (t->pq.aud) pq_cutoff(t, pq_cut_cc(t->pq.cut));
 +            return 1;
 +        }
++        if (d > 0) { t->pq.upmark = 1; return 1; } /* octave on release, unless used for a subdivision */
 +        int o = t->pq.oct + d;
 +        if (o >= -1 && o <= 1) { t->pq.oct = (int8_t)o; if (t->pq.aud) pq_audition_on(t); }
 +        return 1;
@@ -271,6 +347,10 @@ index 0000000..eaf6065
 +        else { t->pq.open = 0; pq_audition_off(t); }
 +    }
 +    else if (!t->pq.open && id >= TD3_KEY_KB_FIRST && id <= TD3_KEY_UP) pq_audition_off(t);
++    if (id == TD3_KEY_UP) {
++        if (t->pq.upmark && t->pq.open && t->pq.oct < 1) { t->pq.oct++; if (t->pq.aud) pq_audition_on(t); }
++        t->pq.upmark = 0;
++    }
 +    if (id == TD3_KEY_TIME_MODE && t->pq.tm_down) {
 +        t->pq.tm_down = 0;
 +        if (!t->pq.tm_long) pq_rest(t); /* short: note off */
@@ -293,7 +373,7 @@ index 0000000..eaf6065
 +    }
 +}
 diff --git a/base/app/td3.c b/base/app/td3.c
-index 4ba6ae0..4358f7b 100644
+index 4ba6ae0..28ca665 100644
 --- a/base/app/td3.c
 +++ b/base/app/td3.c
 @@ -110,6 +110,15 @@ static void publish_led(td3_t *t)
@@ -312,7 +392,39 @@ index 4ba6ae0..4358f7b 100644
          if (t->ui == TD3_UI_PITCH && t->key_down[TD3_KEY_WRITE_NEXT] && t->note_index < 8) {
              w |= kl[t->note_index];
              if (t->pat[0x11 + t->note_index]) w |= TD3_LED_ACCENT;
-@@ -664,6 +673,10 @@ static void seq_legato_complete(td3_t *t)
+@@ -313,6 +322,15 @@ static void load_pattern_block(td3_t *t, uint32_t block)
+     uint32_t off = block * 0x40u;
+     if (t->ee_read || (t->eeprom && t->eeprom_len >= off + TD3_PATTERN_BYTES))
+         ee_read_bytes(t, off, t->pat, TD3_PATTERN_BYTES);
++#ifdef TD3_PLIEUWSKI
++    {
++        uint8_t b[9], x = 0xa5;
++        memset(b, 0xff, sizeof b);
++        ee_read_bytes(t, TD3_SUB_ADDR + (off >> 2), b, 9);
++        for (int i = 0; i < 8; i++) x ^= b[i];
++        if (x == b[8]) memcpy(t->pat + 0x40, b, 8);
++    }
++#endif
+     sanitize_pattern(t->pat);
+     t->pat_addr = (uint16_t)block;
+ }
+@@ -545,6 +563,15 @@ static void save_pattern(td3_t *t)
+     uint32_t off = pattern_block(t) * 0x40u;
+     if (t->ee_write || (t->eeprom && t->eeprom_len >= off + TD3_PATTERN_BYTES))
+         ee_write_bytes(t, off, t->pat, TD3_PATTERN_BYTES);
++#ifdef TD3_PLIEUWSKI
++    {
++        uint8_t b[9];
++        memcpy(b, t->pat + 0x40, 8);
++        b[8] = 0xa5;
++        for (int i = 0; i < 8; i++) b[8] ^= b[i];
++        ee_write_bytes(t, TD3_SUB_ADDR + (off >> 2), b, 9);
++    }
++#endif
+     t->pattern_dirty = 0;
+ }
+ 
+@@ -664,6 +691,10 @@ static void seq_legato_complete(td3_t *t)
      t->seq.midi_note = t->seq.slide_note;
  }
  
@@ -323,7 +435,7 @@ index 4ba6ae0..4358f7b 100644
  /* FUN_080080cc: end of pattern (last step) — pattern range advance / track chaining */
  static void seq_pattern_end(td3_t *t)
  {
-@@ -722,13 +735,16 @@ static void seq_step_player(td3_t *t)
+@@ -722,13 +753,16 @@ static void seq_step_player(td3_t *t)
          if (kind == 2) {
              uint32_t ni = t->seq.note_idx % 16u;
              int pitch = (int)(t->pat[1 + ni] & 0x7f) + (int)t->seq.transpose;
@@ -341,7 +453,37 @@ index 4ba6ae0..4358f7b 100644
              if (t->seq.slide_state == 0) {
                  seq_note_on(t, pitch, vel);
              } else {
-@@ -916,6 +932,9 @@ static void seq_start_common(td3_t *t, int external)
+@@ -737,10 +771,19 @@ static void seq_step_player(td3_t *t)
+             }
+             t->seq.slide_state = (t->pat[0x21 + ni] != 0) ? 1 : 0;
+             t->seq.note_idx = (uint8_t)(ni + 1u);
++#ifdef TD3_PLIEUWSKI
++            pq_rat(t, pq_sub_get(t, ni), 6);
++        } else if (t->pq.ssub) {
++            pq_rat(t, t->pq.ssub, 6);
++            pq_rat_on(t);
++#endif
+         }
+     } else {
+         if (t->gate) { t->gate = 0; publish_gate(t); }
+         t->seq.slide_state = 0;
++#ifdef TD3_PLIEUWSKI
++        pq_rat(t, 0, 6);
++#endif
+     }
+ 
+     if (step < (uint8_t)((t->pat[0x32] & 0x3f) - 1u)) {
+@@ -753,6 +796,9 @@ static void seq_step_player(td3_t *t)
+ /* FUN_08007ca4: half-step gate/MIDI-off check */
+ static void seq_half_step(td3_t *t)
+ {
++#ifdef TD3_PLIEUWSKI
++    if (t->pq.rat) return;
++#endif
+     int kind = pattern_step_kind(t, t->seq.step);
+     if (kind != 1 && t->seq.slide_state == 0) {
+         if (t->gate) { t->gate = 0; publish_gate(t); }
+@@ -916,6 +962,9 @@ static void seq_start_common(td3_t *t, int external)
          t->seq.note_idx = 0;
      } else {
          int pitch = (int)(t->pat[1] & 0x7f) + (int)t->seq.transpose;
@@ -351,7 +493,7 @@ index 4ba6ae0..4358f7b 100644
          cv_set_note(t, pitch);              /* uses slide_state from before this note */
          uint8_t acc = t->pat[0x11] != 0;
          t->accent = acc ? 1 : 0;
-@@ -923,7 +942,7 @@ static void seq_start_common(td3_t *t, int external)
+@@ -923,9 +972,12 @@ static void seq_start_common(td3_t *t, int external)
          t->gate = 1;
          publish_gate(t);
          t->seq.slide_state = (t->pat[0x21] != 0) ? 1 : 0;
@@ -359,8 +501,13 @@ index 4ba6ae0..4358f7b 100644
 +        seq_note_on(t, pitch, acc ? TD3_VEL_ACCENT : TD3_VEL_NORMAL);
          t->seq.note_idx = 1;
          t->seq.step = 1;
++#ifdef TD3_PLIEUWSKI
++        pq_rat(t, pq_sub_get(t, 0), 5);
++#endif
      }
-@@ -971,6 +990,9 @@ static void seq_stop(td3_t *t)
+     t->seq.half = 0;
+     t->seq.active = 1;
+@@ -971,6 +1023,9 @@ static void seq_stop(td3_t *t)
      /* STOP sends All Notes Off CC 123 and MIDI Stop (FUN_080081ac) */
      midi_send(t, 0xb0); midi_send(t, 0x7b); midi_send(t, 0x00);
      midi_send(t, 0xfc);
@@ -370,7 +517,7 @@ index 4ba6ae0..4358f7b 100644
      t->seq.slide_pending = 0;
      t->seq.slide_state = 0;
      t->seq.glide_active = 0;
-@@ -1195,6 +1217,9 @@ static void midi_handle_channel(td3_t *t, const uint8_t *m, uint32_t len)
+@@ -1195,6 +1250,9 @@ static void midi_handle_channel(td3_t *t, const uint8_t *m, uint32_t len)
              t->midi_live_active = 0;
              t->midi_gate_free = t->now + TD3_MIDI_NOTE_GAP_CYCLES + 1u;
          }
@@ -380,7 +527,7 @@ index 4ba6ae0..4358f7b 100644
      }
  }
  
-@@ -1435,6 +1460,9 @@ static void usb_handle_sysex(td3_t *t, const uint8_t *raw, uint32_t len)
+@@ -1435,6 +1493,9 @@ static void usb_handle_sysex(td3_t *t, const uint8_t *raw, uint32_t len)
              }
              if (t->ee_write || (t->eeprom && off + sizeof pat <= t->eeprom_len))
                  ee_write_bytes(t, off, pat, sizeof pat);
@@ -390,7 +537,7 @@ index 4ba6ae0..4358f7b 100644
              usb_send_ack(t);
          }
          t->midi_sysex_echo_block = 1;
-@@ -1537,6 +1565,10 @@ void td3_init(td3_t *t, const td3_io_t *io, uint8_t *eeprom, size_t eeprom_len)
+@@ -1537,6 +1598,10 @@ void td3_init(td3_t *t, const td3_io_t *io, uint8_t *eeprom, size_t eeprom_len)
      t->edit_blink_next = (uint64_t)729u * 84000u; /* first global toggle 584 units after warm t0 */
      settings_load(t);
      load_pattern(t);
@@ -401,7 +548,7 @@ index 4ba6ae0..4358f7b 100644
      seq_set_tempo(t);
      t->next_scan = TD3_SCAN_CYCLES;
      t->seq.next_tick13 = 0;
-@@ -1769,7 +1801,12 @@ static void ui_press(td3_t *t, uint8_t id)
+@@ -1769,7 +1834,12 @@ static void ui_press(td3_t *t, uint8_t id)
      case TD3_KEY_PITCH_MODE:
          if (t->mode == TD3_MODE_PATTERN_WRITE) {
              if (t->ui == TD3_UI_PITCH) { t->note_index = 0; t->edit_insert = 0; }
@@ -415,17 +562,30 @@ index 4ba6ae0..4358f7b 100644
          } else if (t->seq.active && (t->mode == TD3_MODE_TRACK_WRITE || t->mode >= TD3_MODE_PATTERN_PLAY)) {
              t->transpose_mod = 1; /* PITCH held: keyboard keys set transpose */
              publish_led(t);
-@@ -1943,6 +1980,9 @@ static void randomize_pattern(td3_t *t)
+@@ -1838,10 +1908,10 @@ static void ui_press(td3_t *t, uint8_t id)
+                 if (id == 7) { track_insert(t); return; }   /* D# = INS */
+             }
+             if (id == 12) { /* G# = CPY */
+-                memcpy(t->clipboard, t->pat, TD3_PATTERN_BYTES);
++                memcpy(t->clipboard, t->pat, TD3_PATTERN_RAM);
+                 t->clipboard_valid = 1;
+             } else if (id == 14 && t->clipboard_valid) { /* A# = PST */
+-                memcpy(t->pat, t->clipboard, TD3_PATTERN_BYTES);
++                memcpy(t->pat, t->clipboard, TD3_PATTERN_RAM);
+                 save_pattern(t);
+             } else {
+                 uint8_t slot = key_to_slot(id);
+@@ -1943,6 +2013,9 @@ static void randomize_pattern(td3_t *t)
      p[0x36] = (uint8_t)(rest & 0xffu);
      p[0x37] = (uint8_t)(rest >> 8);
      memcpy(t->pat, p, sizeof p);
 +#ifdef TD3_PLIEUWSKI
-+    memset(t->pat + 0x38, 0, 8);
++    memset(t->pat + 0x38, 0, 16);
 +#endif
      t->note_index = 0;
      t->step_index = 0;
      t->pattern_dirty = 1;
-@@ -2083,12 +2123,30 @@ void td3_key_raw(td3_t *t, uint8_t id, uint8_t down)
+@@ -2083,12 +2156,30 @@ void td3_key_raw(td3_t *t, uint8_t id, uint8_t down)
          t->key_down[id] = 1;
          t->key_t0[id] = t->now;
          t->key_fired[id] = 0;
@@ -456,7 +616,7 @@ index 4ba6ae0..4358f7b 100644
          if (t->mode == TD3_MODE_TRACK_WRITE && t->seq.active && !t->transpose_mod &&
              key_to_slot(id) != 0xff)
              t->fn_redraw_at = t->now + (uint64_t)138u * 84000u;
-@@ -2506,6 +2564,9 @@ void td3_run_cycles(td3_t *t, uint64_t cycles)
+@@ -2506,6 +2597,9 @@ void td3_run_cycles(td3_t *t, uint64_t cycles)
                      publish_led(t);
                  }
                  key_scan(t);
@@ -466,27 +626,40 @@ index 4ba6ae0..4358f7b 100644
                  seq_legato_complete(t);
                  drain_clock(t);
              }
+@@ -2521,6 +2615,9 @@ void td3_run_cycles(td3_t *t, uint64_t cycles)
+         if (t->seq.next_tick14 && t->seq.next_tick14 <= t->now) {
+             t->seq.next_tick14 += TD3_T14_CYCLES;
+             seq_t14_tick(t);
++#ifdef TD3_PLIEUWSKI
++            pq_fast(t);
++#endif
+             continue;
+         }
+         if (t->now >= end) break;
 diff --git a/base/include/td3.h b/base/include/td3.h
-index 45a8916..943dde7 100644
+index 45a8916..0904c01 100644
 --- a/base/include/td3.h
 +++ b/base/include/td3.h
-@@ -9,7 +9,15 @@
+@@ -9,7 +9,18 @@
  
  #define TD3_CPU_HZ            168000000u
  #define TD3_KEY_COUNT         24u
 +#ifdef TD3_PLIEUWSKI
 +#define TD3_PATTERN_BYTES     0x40u   /* 0x38 stock bytes + 16 cutoff nibbles */
++#define TD3_PATTERN_RAM       0x48u   /* + 16 subdivision nibbles, stored apart */
++#define TD3_SUB_ADDR          0x2000u
 +#define TD3_VEL_ACCENT        125u
 +#define TD3_VEL_NORMAL        63u
 +#else
  #define TD3_PATTERN_BYTES     0x38u
++#define TD3_PATTERN_RAM       TD3_PATTERN_BYTES
 +#define TD3_VEL_ACCENT        0x70u
 +#define TD3_VEL_NORMAL        0x50u
 +#endif
  #define TD3_TRACK_ENTRIES     0xFAu   /* max track entries */
  #define TD3_TRACK_BYTES       0xFDu   /* 250 entries + len (+0xFA) + saved pos (+0xFB) */
  #define TD3_EEPROM_TRACK_BASE 0x1000u /* + track_index*0x100, 7 tracks */
-@@ -106,6 +114,7 @@ typedef struct {
+@@ -106,6 +117,7 @@ typedef struct {
      void (*slide)(void *ctx, uint8_t on);      /* PA3 */
      void (*midi_out)(void *ctx, uint8_t byte); /* USART0 DATA */
      void (*usb_out)(void *ctx, uint8_t byte);  /* USB MIDI IN endpoint packet bytes */
@@ -494,7 +667,25 @@ index 45a8916..943dde7 100644
  } td3_io_t;
  
  /* Sequencer state (mirrors the stock player struct at 0x20000418; docs/MAP.md). */
-@@ -266,6 +275,19 @@ typedef struct td3 {
+@@ -167,7 +179,7 @@ typedef struct td3 {
+     uint8_t note_index;     /* pitch entry cursor (0..15) */
+     uint8_t step_index;     /* time entry cursor */
+ 
+-    uint8_t pat[TD3_PATTERN_BYTES]; /* working pattern buffer (0x20000D54 layout) */
++    uint8_t pat[TD3_PATTERN_RAM]; /* working pattern buffer (0x20000D54 layout) */
+ 
+     uint8_t key_down[TD3_KEY_COUNT];
+     uint64_t key_t0[TD3_KEY_COUNT];
+@@ -180,7 +192,7 @@ typedef struct td3 {
+     uint8_t edit_armed;               /* 0x2000037c: WRITE/NEXT+ACCENT/SLIDE arm flag */
+     uint8_t edit_insert;              /* 0x2000036c: 0 = first pitch entry overwrites, 1 = insert/shift */
+     uint8_t audition_key;             /* pitch-mode note key being auditioned (0xff none) */
+-    uint8_t clipboard[TD3_PATTERN_BYTES]; /* 0x20000ec2 pattern copy buffer */
++    uint8_t clipboard[TD3_PATTERN_RAM]; /* 0x20000ec2 pattern copy buffer */
+ 
+     /* Track / TRACK-PATTERN GROUP knob state (0x20000D8C track buffer, 0x20000418 player) */
+     uint8_t track[TD3_TRACK_BYTES];   /* 250 entries; [0xFA] len, [0xFB] saved pos */
+@@ -266,6 +278,21 @@ typedef struct td3 {
  
      td3_seq_t seq;
  
@@ -507,6 +698,8 @@ index 45a8916..943dde7 100644
 +        uint8_t tm_down, tm_long;
 +        uint64_t tm_at;
 +        uint8_t cc_now, cc_base;
++        uint8_t sub, upmark, ssub, rat, rnote, rvel; /* repeats per step */
++        uint32_t rn, redge, racc, rdur;
 +        uint32_t own;             /* keys whose release belongs to the step entry */
 +    } pq;
 +#endif
@@ -532,10 +725,10 @@ index 6584f02..2d5d317 100755
      if [ -z "$GCC" ]; then
 diff --git a/tests/plieuwski_seq.c b/tests/plieuwski_seq.c
 new file mode 100644
-index 0000000..e2b3ca2
+index 0000000..c5be4bb
 --- /dev/null
 +++ b/tests/plieuwski_seq.c
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,59 @@
 +/* Behaviour tests for the plieuwski sequencer. SPDX-License-Identifier: MPL-2.0 */
 +#include "td3.h"
 +#include <stdio.h>
@@ -552,6 +745,7 @@ index 0000000..e2b3ca2
 +static int kind(int s){int r=(T.pat[0x36]|T.pat[0x37]<<8)>>s&1,k=(T.pat[0x34]|T.pat[0x35]<<8)>>s&1;return r?0:k?2:1;}
 +static int cut(int i){int b=T.pat[0x38+i/2];return i&1?b>>4:b&15;}
 +static void rest(void){tap(20);} static void leg(void){tap(23);}
++static int pq_n(int i){int b=T.pat[0x40+i/2];return i&1?b>>4:b&15;}
 +static unsigned find(int st,int a,int b){unsigned c=0;for(unsigned i=0;i+2<mn;i++)if(m[i]==st&&m[i+1]==a&&(b<0||m[i+2]==b))c++;return c;}
 +int main(void){
 + boot(); OK(T.mode==TD3_MODE_PATTERN_WRITE);
@@ -585,22 +779,62 @@ index 0000000..e2b3ca2
 + tap(2);tap(4);dn(20);ms(450);OK(T.pat[0x21]==1);up(20);OK(T.pat[0x32]==1&&T.ui==TD3_UI_PITCH);dn(20);ms(450);up(20);OK(T.pat[0x21]==0);tap(2);tap(20);ms(400);OK(T.ui==TD3_UI_TIME); tap(3);OK(T.ui==TD3_UI_NORMAL);
 + tap(2);tap(4);tap(3);OK(T.ui==TD3_UI_PITCH&&T.pat[0x32]==1); dn(3);dn(11);OK(T.gate&&T.pq.cc_now==47);up(11);up(3);OK(cut(0)==8&&!T.gate&&T.ui==TD3_UI_PITCH&&T.pat[0x32]==1);dn(3);tap(17);up(3);OK(cut(0)==7);tap(2);OK(T.ui==TD3_UI_NORMAL&&!T.pattern_dirty);
 + uint8_t cc[3]={0xb0,74,20};td3_midi_rx(&T,cc,3);OK(T.pq.cc_base==20);
++ /* subdivisions */
++ tap(2);tap(4);dn(18);dn(9);OK(T.pq.rn==8);up(9);up(18);OK(pq_n(0)==4&&!T.gate);dn(8);dn(18);tap(16);up(18);up(8);OK(pq_n(1)==10&&T.pat[2]==0x18+4&&T.pat[0x32]==2);tap(4);tap(2);memcpy(keep,T.pat,0x40);uint8_t k2[8];memcpy(k2,T.pat+0x40,8);tap(6);OK(!T.pat[0x40]);tap(4);OK(!memcmp(k2,T.pat+0x40,8));
++ mn=0;dn(1);ms(100);up(1);ms(1000);dn(1);ms(100);up(1);{unsigned x=find(0x90,0x24,63),y=find(0x90,0x28,63);printf("ratchet %u %u\n",x,y);OK(x>=24&&y>=2&&y<=5&&find(0x80,0x24,-1)>=x-1);}OK(!T.gate&&!T.seq.note_active);
 + /* switch mode while a note is held */
 + tap(2);dn(4);td3_set_adc(&T,2,0x600);ms(20);up(4);OK(!T.pq.open&&!T.gate);
 + /* fuzz */
 + td3_set_adc(&T,2,0x200); uint32_t x=1234567; for(int i=0;i<200000;i++){x^=x<<13;x^=x>>17;x^=x<<5;int k=x%24;if(x>>8&1)td3_key_raw(&T,k,1);else td3_key_raw(&T,k,0);ms((x>>12)%30);mn=0;
 +  if((T.pat[0x32]&0x3f)>16||T.pat[0x32]==0||T.pq.pos>16||T.pq.nidx>16){fails++;printf("fuzz state i%d len%d pos%d nidx%d fresh%d ui%d mode%d act%d key%d\n",i,T.pat[0x32],T.pq.pos,T.pq.nidx,T.pq.fresh,T.ui,T.mode,T.seq.active,k);break;}}
 + printf("%d checks, %d failed\n",checks,fails); return fails!=0;}
+diff --git a/web/audio/td3-audio-worklet.js b/web/audio/td3-audio-worklet.js
+index 1a7a26a..d7c193e 100644
+--- a/web/audio/td3-audio-worklet.js
++++ b/web/audio/td3-audio-worklet.js
+@@ -25,6 +25,7 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
+   constructor(options) {
+     super();
+     this._voice = new TD3Voice(sampleRate);
++    this._q = [];
+ 
+     this.port.onmessage = (e) => {
+       const msg = e.data;
+@@ -39,6 +40,12 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
+         case 'reset':
+           this._voice.reset();
+           break;
++        case 'events': { // plieuwski: timed pin changes [ms, pins, cutoff], played ~40 ms later
++          const off = currentTime * 1000 + 40 - msg.now;
++          if (this._off === undefined || Math.abs(off - this._off) > 30) this._off = off;
++          this._q.push(...msg.data);
++          break;
++        }
+         // unknown types ignored
+       }
+     };
+@@ -50,6 +57,11 @@ class TD3AudioWorkletProcessor extends AudioWorkletProcessor {
+     const ch = out[0];
+     const n = ch.length;
+     for (let i = 0; i < n; i++) {
++      while (this._q.length && this._q[0][0] + this._off <= (currentTime + i / sampleRate) * 1000) {
++        const e = this._q.shift();
++        this._voice.setPins(e[1]);
++        this._voice.setParams({ cutoff: e[2] });
++      }
+       ch[i] = this._voice.processSample();
+     }
+     return true;
 diff --git a/web/plieuwski_web.c b/web/plieuwski_web.c
 new file mode 100644
-index 0000000..09c405b
+index 0000000..4592161
 --- /dev/null
 +++ b/web/plieuwski_web.c
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +/* Browser shim for the plieuwski build. SPDX-License-Identifier: MPL-2.0 */
 +#include "td3_web.c"
 +uint32_t pq_web_cutoff(void) { return g_t.pq.cc_now; }
-+uint32_t pq_web_pat(uint32_t i) { return i < TD3_PATTERN_BYTES ? g_t.pat[i] : 0; }
++uint32_t pq_web_pat(uint32_t i) { return i < TD3_PATTERN_RAM ? g_t.pat[i] : 0; }
 +/* 0 ui,1 open,2 note,3 acc,4 slide,5 cut,6 len,7 pos,8 fresh,9 playing,10 step,11 slot,12 bpm */
 +uint32_t pq_web_state(uint32_t i)
 +{
@@ -610,6 +844,7 @@ index 0000000..09c405b
 +    case 3: return g_t.pq.acc; case 4: return g_t.pq.slide; case 5: return g_t.pq.cut;
 +    case 6: return g_t.pq.len; case 7: return g_t.pq.pos; case 8: return g_t.pq.fresh;
 +    case 9: return g_t.seq.active; case 10: return g_t.seq.step; case 11: return g_t.pattern_slot;
++    case 13: return g_t.pq.sub;
 +    default: return g_t.bpm;
 +    }
 +}

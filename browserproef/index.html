@@ -27,6 +27,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 #grid .acc i{background:var(--hot)}#grid .tie i{left:-3px;border-radius:0 2px 2px 0}
 #grid .sl i::after{content:"";position:absolute;right:-3px;width:5px;top:3px;height:3px;background:inherit;z-index:1}
 #grid b{position:absolute;bottom:0;left:0;right:0;background:#8fa3ff;opacity:.9;border-radius:0 0 3px 3px}
+#grid u{position:absolute;top:0;left:-2px;right:-2px;text-align:center;font-size:11px;line-height:15px;text-decoration:none;font-weight:700;z-index:2}
 .lg{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;margin-top:8px;color:#c3c8c4}.lg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
 </style>
 <header><h1>TD-3-MO stepsequencer proef</h1><button id="start" data-k="1">Start</button></header>
@@ -50,7 +51,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 <button data-k="3">FUNCTION</button><button data-k="17">DOWN</button><button data-k="18">UP</button><button data-k="0">CLEAR</button>
 <button data-k="19" style="grid-column:span 2">ACCENT</button><button data-k="21" style="grid-column:span 2">SLIDE</button></div>
 <div class="keys" id="keys"></div></section>
-<label class="lock"><input type="checkbox" id="lock"><span>Noot en FUNCTION vastzetten met een tik (met muis of één hand)</span></label>
+<label class="lock"><input type="checkbox" id="lock"><span>Noot, FUNCTION en UP vastzetten met een tik (met muis of één hand)</span></label>
 <style>
 ol{margin:0;padding-left:22px}li{margin:6px 0}
 .kn{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 18px}.kn label{font-size:14px;font-weight:600}.kn input{display:block;width:100%;height:36px;accent-color:var(--hot)}
@@ -61,6 +62,7 @@ footer{margin-top:28px;font-size:14px;color:var(--soft)}a{color:inherit}
 <ol><li>Tik op PITCH MODE. De eerste noot begint een nieuw patroon en vervangt het oude.</li>
 <li>Houd een noot vast. Kies DOWN of UP, ACCENT en SLIDE.</li>
 <li>Houd ook FUNCTION vast en tik een toets voor de cutoff: lage C (0) volgt de knop, hoge C (80) zet het filter het verst open. De cutoff-knop blijft altijd werken. FUNCTION met UP of DOWN regelt per stap. Heb je de noot al losgelaten, dan geldt het voor de laatst ingevoerde noot.</li>
+<li>Houd UP vast en tik een toets om de noot binnen de step te herhalen. Wit: 1, 2, 4, 8, 16, 32, 64, 128. Zwart: D# is 3, F# is 12, G# is 24. UP los tikken blijft octaaf hoger.</li>
 <li>Tik WRITE / NEXT voor elke 1/16 extra lengte en laat de noot los.</li>
 <li>Zonder noot vast: TIME MODE kort is note off, lang is slide op de laatste noot. WRITE / NEXT maakt de laatste noot langer. BACK wist de laatste step.</li>
 <li>Tik weer op PITCH MODE om op te slaan. Daarbuiten kiezen de witte toetsen patroon 1 tot en met 8.</li></ol>
@@ -74,7 +76,7 @@ footer{margin-top:28px;font-size:14px;color:var(--soft)}a{color:inherit}
 <script>
 {
 const $=i=>document.getElementById(i),NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const name=n=>NN[n%12]+(n/12|0),ccOf=c=>Math.floor(((c-1)*80+6)/12);
+const SUB=[1,2,3,4,8,12,16,24,32,64,128],name=n=>NN[n%12]+(n/12|0),ccOf=c=>Math.floor(((c-1)*80+6)/12);
 // keyboard
 const white=[4,6,8,9,11,13,15,16],black={5:1,7:2,10:4,12:5,14:6};
 $('keys').innerHTML=white.map((k,i)=>`<button data-k="${k}" aria-label="${NN[(k-4)%12]}${i==7?' hoog':''}">${NN[(k-4)%12]}</button>`).join('')+
@@ -90,12 +92,12 @@ const down=new Map,due=new Map;
 const key=(k,d)=>m._td3_web_key(k,d);
 function press(k){if(!m||down.has(k))return;if(due.has(k)){due.delete(k);key(k,0)}key(k,1);down.set(k,ms);btn[k].classList.add('dn')}
 function release(k){if(!down.has(k))return;due.set(k,Math.max(ms,down.get(k)+(k==1||k==0||k==22?110:25)));down.delete(k);btn[k].classList.remove('dn')}
-const latch=k=>$('lock').checked&&(k==3||k>3&&k<17)&&m&&m._pq_web_state(0)==1;
+const latch=k=>$('lock').checked&&(k==3||k==18||k>3&&k<17)&&m&&m._pq_web_state(0)==1;
 function tapLatch(k){ // the first key stays down; with FUNCTION down other keys act as normal taps
  const held=[...down.keys()].find(x=>x>3&&x<17);
- if(k==3){down.has(3)?release(3):press(3);return 1}
- if(down.has(k)){release(3);release(k);return 1}
- if(held&&down.has(3))return 0;
+ if(k==3||k==18){down.has(k)?release(k):press(k);return 1}
+ if(down.has(k)){release(3);release(18);release(k);return 1}
+ if(down.has(3)||down.has(18))return 0;
  if(held)release(held);press(k);return 1}
 const latched=new Set;
 for(const [ks,b] of Object.entries(btn)){const k=+ks,by=new Set;
@@ -114,10 +116,14 @@ async function sound(){
  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C();ctx.resume();
  try{const x=await import('./audio/td3-audio-engine.js');audio=await x.createTD3Audio({assetBase:'./',audioContext:ctx})}
  catch(e){console.warn(e);$('midi').textContent='Geluid kon niet starten; de sequencer werkt wel.'}}
-function pins(){if(!audio)return;
+const cut=()=>Math.min(1,v('cutoff')+(1-v('cutoff'))*m._pq_web_cutoff()/127);
+let evs=[],lp='';
+function sample(t){const p={cv:m._td3_web_cv(),gate:m._td3_web_gate(),accent:m._td3_web_accent(),slide:m._td3_web_slide()},c=cut(),k=p.cv+','+p.gate+p.accent+p.slide+c;if(k!=lp){lp=k;evs.push([t,p,c])}}
+function pins(){if(!audio){evs=[];return}const w=audio.kind=='worklet';
  // step cutoff opens the filter from the knob position: 0 = knob, 80 = 63% of the way to fully open
- audio.setParams({cutoff:v('cutoff')+(1-v('cutoff'))*m._pq_web_cutoff()/127,resonance:v('resonance'),envelope:v('envelope'),decay:v('decay'),accent:v('accent'),volume:v('volume'),distortion:0,distortionOn:0,tone:.5,level:.7,tune:.5,waveform:0});
- audio.setPins({cv:m._td3_web_cv(),gate:m._td3_web_gate(),accent:m._td3_web_accent(),slide:m._td3_web_slide()})}
+ if(w){if(evs.length)audio.node.port.postMessage({type:'events',now:ms,data:evs});evs=[]}
+ audio.setParams({...(w?{}:{cutoff:cut()}),resonance:v('resonance'),envelope:v('envelope'),decay:v('decay'),accent:v('accent'),volume:v('volume'),distortion:0,distortionOn:0,tone:.5,level:.7,tune:.5,waveform:0});
+ if(!w)audio.setPins({cv:m._td3_web_cv(),gate:m._td3_web_gate(),accent:m._td3_web_accent(),slide:m._td3_web_slide()})}
 function adc(){const b=40+v('tempo')*260;m._td3_web_set_adc(0,b<=120?Math.round((b-40)*2002/80):Math.round(2032+(b-120)*2033/180))}
 function midi(){const n=m._td3_web_midi_len();if(!n)return;
  for(let i=0;i<n;i++){const b=m._td3_web_midi_at(i);if(b>=0xf8)continue;if(b&128)buf=[b];else if(buf.length)buf.push(b);
@@ -126,17 +132,17 @@ function midi(){const n=m._td3_web_midi_len();if(!n)return;
 let sig='';
 function draw(){
  const S=i=>m._pq_web_state(i),P=i=>m._pq_web_pat(i),ui=S(0),open=S(1),len=P(50)&63,mask=P(52)|P(53)<<8,rest=P(54)|P(55)<<8,play=S(9);
- const fresh=S(8),step=play?(S(10)+len-1)%len:-1,s=[];for(let i=0;i<64;i++)s.push(P(i));for(let i=0;i<13;i++)s.push(S(i));
+ const fresh=S(8),step=play?(S(10)+len-1)%len:-1,s=[];for(let i=0;i<72;i++)s.push(P(i));for(let i=0;i<14;i++)s.push(S(i));
  const g=s.join()+m._td3_web_led();if(g==sig)return;sig=g;
  const blank=ui==1&&fresh;let ni=-1,note=0;
  const ev=[];
- for(let i=0;i<16;i++){let e=null;if(i<len&&!blank&&!(rest>>i&1)){if(mask>>i&1){ni++;const c=P(56+(ni>>1)),q=ni&1?c>>4:c&15;note={n:P(1+ni)&127,a:P(17+ni),s:P(33+ni),c:q>13?0:q};e={...note,t:0}}else if(note)e={...note,t:1}}else note=0;ev.push(e)}
+ for(let i=0;i<16;i++){let e=null;if(i<len&&!blank&&!(rest>>i&1)){if(mask>>i&1){ni++;const c=P(56+(ni>>1)),q=ni&1?c>>4:c&15,y=P(64+(ni>>1)),x=ni&1?y>>4:y&15;note={n:P(1+ni)&127,a:P(17+ni),s:P(33+ni),c:q>13?0:q,x:SUB[x]||1};e={...note,t:0}}else if(note)e={...note,t:1}}else note=0;ev.push(e)}
  const at=blank?0:S(7);
- if(open){for(let j=0;j<S(6)&&at+j<16;j++)ev[at+j]={n:S(2),a:S(3),s:S(4),c:S(5),t:j}}
+ if(open){for(let j=0;j<S(6)&&at+j<16;j++)ev[at+j]={n:S(2),a:S(3),s:S(4),c:S(5),x:SUB[S(13)],t:j}}
  cells.forEach((c,i)=>{const e=ev[i];c.className=(i>=(open?at+S(6):blank?0:len)?'off ':'')+(i==step?'play ':'')+(e?(e.a?'acc ':'')+(e.t?'tie ':'')+(e.s&&!(ev[i+1]&&ev[i+1].t)?'sl':''):'');
-  c.innerHTML=e?`<i style="top:${(48-e.n)/36*88+2}%"></i>`+(e.c?`<b style="height:${6+(e.c-1)*2}%"></b>`:''):''});
+  c.innerHTML=e?`<i style="top:${(48-e.n)/36*88+2}%"></i>`+(e.c?`<b style="height:${6+(e.c-1)*2}%"></b>`:'')+(e.x>1?`<u>${e.x}</u>`:''):''});
  const L=S(6);let t;
- if(open)t=`${name(S(2)+12)}${S(3)?', accent':''}${S(4)?', slide':''}, cutoff ${S(5)?ccOf(S(5)):'knop'}, lengte ${L}/16`;
+ if(open)t=`${name(S(2)+12)}${S(3)?', accent':''}${S(4)?', slide':''}, cutoff ${S(5)?ccOf(S(5)):'knop'}, lengte ${L}/16${S(13)?`, ${SUB[S(13)]} keer`:''}`;
  else if(ui==1)t=blank?'Houd een noot vast voor step 1.':`${len} ${len==1?'step':'steps'} ingevoerd. ${len<16?'Houd de volgende noot vast.':'Patroon is vol.'}`;
  else if(ui==2)t='Time mode: DOWN is noot, UP is verlengen, ACCENT is rust.';
  else t=`Patroon ${S(11)+1}, ${len} steps. PITCH MODE begint een nieuwe invoer.`;
@@ -146,21 +152,21 @@ function draw(){
  const lit={2:ui==1,20:ui==2,3:open&&S(5),17:open&&S(2)<24,18:open&&S(2)>36,19:open&&S(3),21:open?S(4):ui==1&&n0>=0&&P(33+n0)&127&&P(33+n0)<2};
  for(const k in lit)btn[k].classList.toggle('lit',!!lit[k]);
  $('o-tempo').textContent=S(12)+' bpm'}
-function save(){const a=[];for(let i=0;i<512;i++)a.push(m._td3_web_eeprom_at(i));const s=a.join();if(s!=saved){saved=s;try{localStorage.setItem('pq-patterns',s)}catch{}}}
+function save(){const a=[];for(let i=0;i<512;i++)a.push(m._td3_web_eeprom_at(i));for(let i=0;i<128;i++)a.push(m._td3_web_eeprom_at(8192+i));const s=a.join();if(s!=saved){saved=s;try{localStorage.setItem('pq-patterns',s)}catch{}}}
 function frame(t){
  debt+=Math.min(60,t-last);last=t;
- while(debt>=1){m._td3_web_run_cycles(168000);ms++;debt--;for(const[k,at]of due)if(ms>=at){due.delete(k);key(k,0)}}
+ while(debt>=1){for(let i=0;i<10;i++){m._td3_web_run_cycles(16800);if(audio)sample(ms+i/10)}ms++;debt--;for(const[k,at]of due)if(ms>=at){due.delete(k);key(k,0)}}
  pins();midi();draw();requestAnimationFrame(frame)}
 createCore().then(x=>{m=x;m._td3_web_init(0x13579bdf);let a;
  try{a=localStorage.getItem('pq-patterns')?.split(',').map(Number)}catch{}
- if(a?.length==512&&a.every(n=>n>=0&&n<256))a.forEach((b,i)=>m._td3_web_eeprom_set(i,b));
+ if((a?.length==512||a?.length==640)&&a.every(n=>n>=0&&n<256))a.forEach((b,i)=>m._td3_web_eeprom_set(i<512?i:7680+i,b));
  else{ // example in pattern 1: [note, accent, slide, cutoff 0..13, length]
   const ex=[[24,1,0,5,1],[24,0,0,0,1],[36,0,1,8,1],[27,1,0,12,2],0,[24,0,0,3,1],[34,1,1,10,1],[36,0,0,13,1],[22,0,0,2,1],0,[29,0,1,7,1],[31,1,0,11,2],[24,0,0,0,1],[25,0,1,6,1]];
   const p=new Array(64).fill(0);for(let i=1;i<17;i++)p[i]=24;let s=0,n=0,mk=0,rs=0;
   for(const e of ex){if(!e){rs|=1<<s++;continue}p[1+n]=e[0];p[17+n]=e[1];p[33+n]=e[2];p[56+(n>>1)]|=e[3]<<(n&1?4:0);mk|=1<<s;s+=e[4];n++}
   p[50]=s;p[52]=mk&255;p[53]=mk>>8;p[54]=rs&255;p[55]=rs>>8;p.forEach((b,i)=>m._td3_web_eeprom_set(i,b))}
  m._td3_web_set_adc(1,0xe00);m._td3_web_set_adc(2,0x200);adc();$('k-tempo').addEventListener('input',adc);
- window.pqTest={m,state:()=>[0,1,2,3,4,5,6,7,8,9].map(i=>m._pq_web_state(i))};
+ window.pqTest={m,audio:()=>{if(!audio)return'geen';const b=new Float32Array(2048);audio.analyser.getFloatTimeDomainData(b);return audio.kind+' rms '+audio.rms().toFixed(4)},state:()=>[0,1,2,3,4,5,6,7,8,9].map(i=>m._pq_web_state(i))};
  last=performance.now();requestAnimationFrame(frame);setInterval(save,2000)}).catch(e=>{$('line').textContent='De sequencer kon niet laden. Vernieuw de pagina.';console.error(e)});
 }
 </script></body></html>
