@@ -87,6 +87,7 @@ struct st {
     u8 nmode, nfx, mk, mfrom, mto, mlen, mpos, lstep, pon, ci, cv, cw, lshow, dnmark, fxix;
     u16 pv, mlast, fsc, psc, pcv, pset;
     u32 ledsv;
+    u8 live, livep, cur, held; /* effect over the whole pattern: active, chosen; sounding note */
 };
 #define S (*(volatile struct st *)0x20001a40u) /* above the stock stack top (0x20001a20) */
 
@@ -351,6 +352,8 @@ void hk_half(void) /* replaces 0x08007ca4: half-step gate and note off */
     }
     st_trig_tail();
 }
+static int beat(void);
+static u32 fx_of(u32 n);
 void hk_step_end(void) /* end of every step, before the step counter moves on */
 {
     u32 b = 1u << (SEQ_STEP & 15u);
@@ -364,6 +367,11 @@ void hk_step_end(void) /* end of every step, before the step counter moves on */
         rat_start(S.ssub, step_ticks());
         if (!GATE_MUTE) GPIOB_BOP = 0x20;
         S.mon = sub_n[S.ssub] <= SUB_MIDI_MAX;
+    }
+    if (beat() && S.cur) { /* no new note on this beat: change under the sounding one */
+        fx_set(S.cur, 0);
+        fx_set(S.cur, fx_of(SEQ_NOTE - 1u));
+        cutoff(S.pon, mv_val(S.lstep, 0, step_ticks()));
     }
     st_trig_tail();
 }
@@ -398,12 +406,22 @@ void hk_boot(void)            /* main(): before any EEPROM access */
     zero((volatile u8 *)&S, sizeof(struct st));
     st_gpio_init();
 }
+/* the standalone effect changes on the beat: every 4 steps of the pattern, 3 in triplets */
+static int beat(void)
+{
+    if (S.live == S.livep || (SEQ_STEP & 15u) % (PAT[0x31] ? 3u : 4u)) return 0;
+    S.live = S.livep;
+    return 1;
+}
+static u32 fx_of(u32 n) { return S.live ? S.live : nib(S.fx, n); }
 static void play(u32 note, u32 n, u32 ls)
 {
+    beat();
+    S.cur = (u8)note;
     mv_step(n);
     S.pv = (u16)mv_val(ls, 0, step_ticks());
     st_set_note(note);
-    fx_set(note, nib(S.fx, n));
+    fx_set(note, fx_of(n));
     cutoff(S.pon, S.pv);
 }
 void hk_step_note(u32 note) { play(note, SEQ_NOTE, S.lstep + 1u); } /* step player; the step counts from hk_step_end */
@@ -614,7 +632,9 @@ static int down(u32 id)
         }
         if (held(K_DOWN)) { /* DOWN + key: effect */
             S.dnmark = 0;
-            if (S.open) { S.nfx = semi; aud_on(); } else last_nib(S.fx, semi);
+            if (S.open) { S.nfx = semi; aud_on(); }
+            else if (S.fresh) { S.live = S.livep = semi; sound(24, 0, 0, 0, 0, semi); } /* nothing entered yet: whole pattern */
+            else last_nib(S.fx, semi);
             return 1;
         }
         commit();
@@ -706,6 +726,11 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         S.in = S.fresh = 1;
         S.open = S.pos = S.nidx = S.tm_down = S.tm_long = 0;
     }
+    /* DOWN + key outside step entry, also while playing: effect over the whole pattern */
+    int lv = !S.in && !UI && !TAP && !held(K_FN) && held(K_DOWN);
+    if (lv && !S.held) S.ledsv = LEDS;
+    if (!lv && S.held) LEDS = S.ledsv;
+    S.held = (u8)lv;
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
         u8 s = KEY(id);
@@ -714,11 +739,16 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
             S.own &= ~bit;
             ev = 1;
             if (down(id)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
+        } else if (s == 3 && lv && id >= 4 && id <= 16) {
+            S.livep = (u8)(id - 4u);
+            if (!PLAYING) S.live = S.livep;
+            KEY(id) = 4; S.own |= bit;
         } else if (S.own & bit) {
             if (s == 1) { KEY(id) = 0; S.own &= ~bit; ev = 1; if (S.in) up(id); }
             else if (s == 5) KEY(id) = 6;
         }
     }
+    if (lv) LEDS = (LEDS & ~0x7ffc00u) | 0x400000u >> S.livep;
     if (S.in) {
         if (S.tm_n < 1000) S.tm_n++;
         if (S.tm_down) {

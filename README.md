@@ -57,6 +57,10 @@ De chip krijgt het geluid niet binnen. Hij maakt de filterspanning en de toonhoo
 | Filter (wit) | D ½, E 1, F 1½, G 2, A 3, B 4, hoge C 8 |
 | Oscillator (zwart), ook op CV OUT | C# ½, D# 1, F# 2, G# 3, A# 5 |
 
+Per noot: DOWN + toets in PITCH MODE, bij een ingehouden of net ingevoerde noot.
+
+Los, voor het hele patroon: DOWN + toets buiten PITCH MODE, stilstaand of tijdens het afspelen (ook met PITCH MODE ingehouden), of in PITCH MODE voordat je een noot invoert. Tijdens het afspelen wisselt het effect op de tel: om de 4 steps, bij triolen om de 3. Het blijft aan na loslaten, na STOP en bij een ander patroon, en gaat voor op de effecten per noot. Lage C zet het uit, dan gelden de effecten per noot weer. De keuze wordt niet bewaard bij uitschakelen.
+
 Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO en klokeffecten niet.
 
 ## Cutoff naar andere synths
