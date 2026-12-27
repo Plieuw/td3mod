@@ -17,6 +17,7 @@ jobs:
       - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
       - name: emulatortests, tegelijk (opslag gebruikt de uitvoer van invoer)
         run: |
+          cp extern/td3-re/web/unicorn_arm.js build/unicorn_arm.cjs # vooraf: anders kopieren alle tests dit tegelijk
           t() { if node "tests/$1.mjs" > "$1.log" 2>&1; then echo "ok $1"; else echo "MISLUKT $1"; touch mislukt; fi; }
           (t invoer; t opslag) & t midi & t subdivisie & t modulatie & t ringmod &
           wait
