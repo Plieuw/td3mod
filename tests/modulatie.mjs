@@ -10,7 +10,7 @@ const hang=m=>{let a={},bad=0;for(const x of m){const[s,k]=x.split(' ');if(s=='9
 const track=ms=>{const r=[];for(let i=0;i<ms;i++){fine(1);r.push(+(duty(T0())*6720).toFixed(0))}return r};
 const lo=T0().chcv[0], top=lo+Math.floor((0x1a3f-lo)*80/127);
 // 1: slide van C=dicht (waarde 1) naar open, 4 steps lang
-b.tap(2); b.tap(4);b.dn(3);b.tap(4);b.tap(21);b.up(3); b.tap(23);b.tap(23);b.tap(23);
+b.tap(2); b.dn(4);b.tap(23);b.tap(23);b.tap(23);b.up(4);b.dn(3);b.tap(4);b.tap(21);b.up(3);
 b.tap(8);FN(16); b.tap(2); midi(b); play(); let r=track(480); const m1=midi(b);
 let mono=r.slice(20,440).every((x,i,a)=>!i||x>=a[i-1]-1),jump=Math.max(...r.slice(20,440).map((x,i,a)=>i?x-a[i-1]:0)); ok(mono&&jump<40&&r[20]<lo+200&&Math.max(...r)>=top-30,`slide loopt vloeiend van ${r[20]} naar ${Math.max(...r)}, grootste sprong ${jump}`);
 const c74=m1.filter(x=>x.startsWith('b0 4a')).map(x=>parseInt(x.split(' ')[2],16)); ok(c74.length>8&&c74.slice(0,9).every((x,i,a)=>!i||x>=a[i-1]),'CC 74 glijdt mee: '+c74.slice(0,16)); stop();
@@ -29,14 +29,8 @@ b.dn(6);const cv=T1().chcv[0]/16800;b.dn(17);b.tap(7);const f2=hz(T1());ok(Math.
 b.tap(8);b.dn(17);b.dn(16);ok(Math.abs(hz(T0())-82.407*8)<1,'laatste noot, hoge C = 8x '+hz(T0()).toFixed(1));b.up(16);b.up(17);b.tap(9);b.dn(5);b.tap(17);b.up(5);ok(b.pat()[5]==13,'DOWN tikken = octaaf lager '+b.pat()[5]);
 b.tap(2);b.tap(6);b.tap(4);play();const seen=new Set();for(let i=0;i<1000;i++){fine(1);seen.add(Math.round(hz(T0()))+'/'+Math.round(hz(T1())))}console.log([...seen].join(' '));ok(['65/10000','25000/73','659/10000','25000/10000'].every(x=>seen.has(x))&&seen.size==4,'per step het juiste effect na herladen');stop();ok(T0().car==6719&&T1().car==16799&&Math.abs(T0().chcv[0]-lo)<2,'alles normaal na stop');ok(!hang(midi(b)),'geen hangende noten met effecten');
 b.dn(2);b.up(2);b.tap(4);b.tap(2);ok(b.eeprom.slice(0x2800,0x2815).every(x=>!x),'nieuw patroon begint zonder effecten');
-// 5: losse instelling tijdens afspelen, wissel op de tel
-b.tap(6);b.tap(2);for(const k of [4,6,8,9,11,13,15,16])b.tap(k);b.tap(2);const p8=''+b.pat();
-const sq=()=>b.u32(0x20000420),fq=()=>Math.round(hz(T0()))+'/'+Math.round(hz(T1()));midi(b);play();fine(150);
-const sw=(ks,want)=>{for(const k of ks)b.setKey(k,1);let last=fq(),at=[],t=0;for(let i=0;i<1100;i++){fine(1);if(i==70)for(const k of ks)b.setKey(k,0);const x=fq(),on=x!='25000/10000';if(on!=(last!='25000/10000')){at.push(sq());last=x}}return at};
-let a1=sw([17,8]);console.log('aan op step',a1,fq());ok(a1.length==1&&(a1[0]-1)%4==0 /* de teller staat dan al een step verder */,'DOWN + E tijdens play gaat aan op een tel');ok(''+b.pat()==p8,'patroon verandert niet');
-fine(1000);ok(T0().car!=6719,'blijft aan na loslaten');stop();ok(T0().car==6719,'timer normaal na stop');play();fine(150);ok(T0().car!=6719,'nog aan na opnieuw START');
-a1=sw([2,17,7]);ok(T1().car!=16799||T1().psc>0,'met PITCH ingehouden werkt het ook '+fq());stop();midi(b);play();fine(300);{const q=midi(b).filter(x=>x.startsWith('90'));ok(q[0]=='90 24 3f','geen transpose: '+q[0])}
-a1=sw([17,4]);ok(a1.length==1&&(a1[0]-1)%4==0 /* de teller staat dan al een step verder */,'lage C zet het uit op een tel '+a1);stop();ok(!hang(midi(b)),'geen hangende noten bij wisselen');
-b.tap(2);b.dn(17);b.dn(8);ok(''+b.pat()==p8&&T0().car!=6719&&((b.gpio[1].octl>>>5)&1),'in PITCH MODE direct hoorbaar op een bestaand patroon');b.up(8);b.up(17);b.dn(17);b.tap(4);b.up(17);b.tap(2);
+// 5: voorluisteren in PITCH MODE zonder iets te wijzigen (punch-in: zie punchin.mjs)
+b.tap(6);b.tap(2);for(const k of [4,6,8,9])b.tap(k);b.tap(2);const p8=''+b.pat();
+b.tap(2);b.dn(17);b.dn(8);ok(''+b.pat()==p8&&T0().car!=6719&&((b.gpio[1].octl>>>5)&1),'in PITCH MODE direct hoorbaar op een bestaand patroon');b.up(8);b.up(17);ok(T0().car==6719,'en weg na loslaten');b.tap(2);
 let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
 ok(!isr,'geen vastlopende interrupts '+isr);console.log(n,'controles',f,'fouten');process.exit(f?1:0);

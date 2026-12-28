@@ -22,14 +22,15 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | FUNCTION + TIME MODE | Diepte van de LFO: midden, vol, klein |
 | Noot los, dan UP + toets | Subdivision van de laatst ingevoerde noot |
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
-| + WRITE/NEXT tikken | Per tik 1/16 langer |
+| + TIME MODE of WRITE/NEXT tikken | Tie: per tik 1/16 langer |
 | Noot loslaten | Naar de volgende step |
-| TIME MODE kort | Note off (rust) |
-| TIME MODE lang | Slide op de laatst ingevoerde noot aan / uit |
-| WRITE/NEXT zonder noot | Laatste noot 1/16 langer |
+| TIME MODE kort of WRITE/NEXT, zonder noot | Rust |
+| TIME MODE lang, zonder noot | Slide op de laatst ingevoerde noot aan / uit |
 | BACK | Laatste step wissen |
 | PITCH MODE | Opslaan en klaar (FUNCTION sluit niet meer af) |
 | START | Opslaan en afspelen |
+
+Elke invoer laat de noot horen. Na het loslaten klinkt hij uit op het huidige tempo, zo lang als in het patroon; een rust is stil. BACK laat de noot horen waar je dan op uitkomt.
 
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
 
@@ -67,9 +68,18 @@ De chip krijgt het geluid niet binnen. Hij maakt de filterspanning en de toonhoo
 
 Per noot: DOWN + toets in PITCH MODE, bij een ingehouden of net ingevoerde noot.
 
-Los, voor het hele patroon: DOWN + toets buiten PITCH MODE, stilstaand of tijdens het afspelen (ook met PITCH MODE ingehouden), of in PITCH MODE voordat je een noot invoert. Tijdens het afspelen wisselt het effect op de tel: om de 4 steps, bij triolen om de 3. Het blijft aan na loslaten, na STOP en bij een ander patroon, en gaat voor op de effecten per noot. Lage C zet het uit, dan gelden de effecten per noot weer. De keuze wordt niet bewaard bij uitschakelen.
+Heb je in PITCH MODE nog niets ingevoerd, dan laat DOWN + toets het effect alleen horen.
 
 Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO, klokeffecten en ringmodulatie niet.
+
+## Punch-in FX
+
+Buiten PITCH MODE werken dezelfde effecten live, zolang je de toets vasthoudt:
+
+- DOWN + toets: filter- of oscillatoreffect.
+- UP + toets: subdivision of ringmodulatie.
+
+Een effect start meteen, ook midden in een noot, en stopt bij loslaten. DOWN of UP zelf hoeft niet ingedrukt te blijven, dus je kunt van elk een effect tegelijk vasthouden. Subdivisions lopen gelijk met de step en rusten blijven stil. Het effect gaat zolang voor op dat van de noot zelf; lage C zet het effect van de noot dus tijdelijk uit. Het patroon verandert niet.
 
 ## Cutoff naar andere synths
 
@@ -120,6 +130,8 @@ node tests/midi.mjs
 node tests/subdivisie.mjs
 node tests/modulatie.mjs
 node tests/ringmod.mjs
+node tests/punchin.mjs
+node tests/meeluisteren.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 

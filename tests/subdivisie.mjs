@@ -24,7 +24,7 @@ console.log(m.slice(0,30).join(' | ')); const loops=cnt('30'); ok(Math.abs(cnt('
 let act={},bad=0;for(const x of m){const[a,k]=x.split(' ');if(a=='90'){if(act[k])bad++;act[k]=1}if(a=='80'){if(!act[k])bad++;act[k]=0}} ok(!bad,'elke noot aan heeft een noot uit '+bad);
 b.dn(1);b.ms(60);b.up(1);b.ms(100); ok(!gate()&&!Object.values((()=>{for(const x of midi(b)){const[a,k]=x.split(' ');if(a=='90')act[k]=1;if(a=='80')act[k]=0}return act})()).some(Boolean),'stop laat niets hangen'); edges=[];b.ms(100);ok(!edges.length,'stil na stop');
 // slide + legato met subdivisions
-b.tap(2);b.tap(4);b.dn(18);b.tap(8);b.up(18);b.dn(20);b.ms(430);b.up(20);b.tap(8);b.dn(18);b.tap(8);b.up(18);b.tap(23);b.tap(9);b.tap(2);midi(b);b.dn(1);b.ms(60);b.up(1);b.ms(1500);b.dn(1);b.ms(60);b.up(1);b.ms(60);
+b.tap(2);b.tap(4);b.dn(18);b.tap(8);b.up(18);b.dn(20);b.ms(430);b.up(20);b.dn(8);b.tap(23);b.up(8);b.dn(18);b.tap(8);b.up(18);b.tap(9);b.tap(2);midi(b);b.dn(1);b.ms(60);b.up(1);b.ms(1500);b.dn(1);b.ms(60);b.up(1);b.ms(60);
 act={};bad=0;for(const x of midi(b)){const[a,k]=x.split(' ');if(a=='90'){if(act[k])bad++;act[k]=1}if(a=='80'){if(!act[k])bad++;act[k]=0}} ok(!bad&&!Object.values(act).some(Boolean),'slide en lange noot: geen hangende noten '+bad);
 b.tap(2);b.tap(4);b.dn(18);b.tap(9);b.up(18);b.tap(8);b.tap(2);midi(b);b.dn(1);b.ms(60);b.up(1);b.ms(60);{const q=midi(b);ok(q.indexOf('90 28 3f')<0||q.slice(0,q.indexOf('90 28 3f')).filter(x=>x=='90 24 3f').length==8,'eerste step haalt alle 8 herhalingen '+q.filter(x=>x=='90 24 3f').length)}b.dn(1);b.ms(60);b.up(1);
 let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
