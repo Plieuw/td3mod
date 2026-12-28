@@ -12,7 +12,8 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 |---|---|
 | Noot inhouden | Step staat open |
 | + DOWN / UP tikken | Octaaf lager / hoger |
-| + ACCENT of SLIDE | Aan / uit (accent = velocity 125) |
+| + ACCENT of SLIDE tikken | Aan / uit bij het loslaten (accent = velocity 125) |
+| + ACCENT of SLIDE vasthouden + toets | Punch, zie hieronder |
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
 | + UP (0) vasthouden + toets | Subdivision: de noot herhaalt binnen de step |
@@ -51,7 +52,7 @@ Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume
 
 In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
 
-Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten en vibrato staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
+Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoffbeweging en LFO
 
@@ -60,6 +61,23 @@ FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open
 ## Vibrato
 
 DOWN en UP samen, terwijl je een noot vasthoudt of net na het loslaten, zet vibrato op die noot aan of uit. De toonhoogte gaat een kwarttoon (50 cent) omhoog en omlaag, met één golf per step, dus altijd op het tempo, ook bij een externe klok. Beide octaaflampjes branden zolang je de noot vasthoudt. Vibrato zit ook op CV OUT, niet op MIDI out.
+
+## Punch
+
+Een extra klap in de eerste 4 tot 12 ms van een noot. ACCENT en SLIDE zijn los te kiezen en werken ook samen.
+
+| Vasthouden + toets | C | D | E | F en hoger |
+|---|---|---|---|---|
+| ACCENT | Uit | Klik: filter 4 ms helemaal open | Pomp: 12 ms accent met snelle gatepulsen, die de accentcondensator laden | Beide |
+| SLIDE | Uit | Begint 1 octaaf hoger en valt terug | Begint 2 octaven hoger | Begint 1 octaaf lager |
+
+De val loopt door de slidecondensator, dus SLIDE TIME bepaalt hoe lang hij duurt.
+
+Per noot: in PITCH MODE, bij een ingehouden of net ingevoerde noot.
+
+Live: houd buiten PITCH MODE tijdens het afspelen ACCENT (klik en pomp) of SLIDE (1 octaaf) in. Elke noot krijgt de punch tot je loslaat, in plaats van die van de noot zelf. Met een toets erbij kies je een andere stand. Kort tikken, onder 0,15 seconde, kiest nog steeds sectie A of B. Het werkt ook samen met de punch-in FX hieronder.
+
+MIDI out verandert niet. Bij subdivisions en ringmodulatie pulst de gate niet extra mee en krijgt alleen de eerste herhaling de punch.
 
 ## Klokeffecten
 
@@ -138,6 +156,8 @@ node tests/ringmod.mjs
 node tests/punchin.mjs
 node tests/meeluisteren.mjs
 node tests/vibrato.mjs
+node tests/punch.mjs
+node tests/punchmix.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
