@@ -129,6 +129,7 @@ static void copy(volatile u8 *d, const volatile u8 *s, u32 n) { while (n--) *d++
 
 static const u8 sub_n[RING] = { 1, 2, 3, 4, 8, 12 }; /* from RING on: see ring_x */
 /* C..C': straight on the white keys, triplets on the black ones, 0xff = no function */
+#define BLACK_KEYS 0x54au /* physical key color, independent of DOWN/STEP FX routing */
 static const u8 sub_key[13] = { 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 static void gate_on(void) { if (!GATE_MUTE) GPIOB_BOP = 0x20; }
 static void gate_off(void) { GPIOB_BC = 0x20; }
@@ -929,7 +930,7 @@ static int live_down(u32 id, int lv)
 {
     if (id - 4u < 13u) {
         if (lv == 1 && id == 5 && held(K_UP)) lfo_in(1);
-        else if (lv == 2 && (FX_PITCH >> (id - 4u) & 1u)) { if (PLAYING) S.queued = (u8)id; }
+        else if (lv == 2 && (BLACK_KEYS >> (id - 4u) & 1u)) { if (PLAYING) S.queued = (u8)id; }
         else if (lv) fx_in(id, lv == 2);
         else if (S.pin) S.pin = level(S.pin, id - 4u);
         else return 0;
