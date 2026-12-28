@@ -11,18 +11,18 @@ b.tap(2);for(const k of [4,6,8,9])b.tap(k);b.tap(2);b.ms(60);
 const pat=''+b.pat(),ee=''+b.eeprom,s0=sec();midi(b);
 const clean=m=>{const r=rec(400);ok(!F()&&!P()&&!ring()&&!has(r,x=>x.open)&&!has(r,x=>x.acc)&&r.every(x=>[24,26,28,29].includes(x.cv)||x.cv==r[0].cv)&&ups(r)<=4&&Math.abs(T0.chcv[0]-lo)<2&&sec()==s0,m)};
 b.setKey(1,1);rec(110);b.setKey(1,0);rec(150);clean('zonder knoppen: gewoon patroon');
-// ACCENT eerst, dan DOWN + E: filtereffect
-dn(19);rec(100);dn(17);dn(8);let r=rec(400);ok(F()&&has(r,x=>x.acc)>20,'ACCENT + (DOWN + E): filtereffect en punch samen, accent '+has(r,x=>x.acc)+' ms');
-up(8);up(17);r=rec(300);ok(!F()&&has(r,x=>x.open)>3&&has(r,x=>x.acc)>10,'DOWN los: effect weg, punch blijft');up(19);clean('ACCENT los: alles weer gewoon');
+// ACCENT eerst, dan DOWN + D#: filtereffect
+dn(19);rec(100);dn(17);dn(7);let r=rec(400);ok(F()&&has(r,x=>x.acc)>20,'ACCENT + (DOWN + D#): filtereffect en punch samen, accent '+has(r,x=>x.acc)+' ms');
+up(7);up(17);r=rec(300);ok(!F()&&has(r,x=>x.open)>3&&has(r,x=>x.acc)>10,'DOWN los: effect weg, punch blijft');up(19);clean('ACCENT los: alles weer gewoon');
 // DOWN eerst, dan SLIDE: oscillatoreffect met octaafval
-dn(17);dn(7);dn(21);rec(100);r=rec(400);const oc=new Set(r.map(x=>x.cv));ok(P()&&[36,38,40,41].some(x=>oc.has(x))&&[24,26,28,29].some(x=>oc.has(x)),'(DOWN + D#) + SLIDE: octaafval klopt met het oscillatoreffect '+[...oc]);
-up(21);r=rec(300);ok(P()&&r.every(x=>x.cv<30),'SLIDE los: effect blijft, val weg');up(7);up(17);clean('DOWN los: alles weer gewoon');
+dn(17);dn(8);dn(21);rec(100);r=rec(400);const oc=new Set(r.map(x=>x.cv));ok(P()&&[36,38,40,41].some(x=>oc.has(x))&&[24,26,28,29].some(x=>oc.has(x)),'(DOWN + E) + SLIDE: octaafval klopt met het oscillatoreffect '+[...oc]);
+up(21);r=rec(300);ok(P()&&r.every(x=>x.cv<30),'SLIDE los: effect blijft, val weg');up(8);up(17);clean('DOWN los: alles weer gewoon');
 // UP + F: herhalingen
 dn(19);rec(100);dn(18);dn(9);rec(100);r=rec(500);ok(ups(r)>12&&has(r,x=>x.open)>3,'ACCENT + (UP + F): herhalingen met klik, '+ups(r)+' aanslagen');up(19);r=rec(300);ok(ups(r)>7&&!has(r,x=>x.open),'ACCENT los: herhalingen blijven');up(9);up(18);clean('UP los: alles weer gewoon');
 // UP + G: ringmodulatie
 dn(21);dn(19);rec(100);dn(18);dn(11);r=rec(300);r=rec(400);ok(ups(r)>20&&has(r,x=>x.open)>3&&r.some(x=>x.cv>=36),'ACCENT + SLIDE + (UP + G): ringmodulatie met punch');up(18);up(11);up(19);up(21);clean('alles los: weer gewoon');
 // stop met alles vast
-dn(19);dn(17);dn(8);rec(100);b.setKey(1,1);rec(110);b.setKey(1,0);rec(80);r=rec(60);ok(r.every(x=>!x.gate&&!x.acc&&!x.open),'stop met knoppen vast: stil');up(8);up(17);up(19);rec(60);ok(!F()&&!P()&&!ring()&&Math.abs(T0.chcv[0]-lo)<2,'filter en toonhoogte terug');
+dn(19);dn(17);dn(7);rec(100);b.setKey(1,1);rec(110);b.setKey(1,0);rec(80);r=rec(60);ok(r.every(x=>!x.gate&&!x.acc&&!x.open),'stop met knoppen vast: stil');up(7);up(17);up(19);rec(60);ok(!F()&&!P()&&!ring()&&Math.abs(T0.chcv[0]-lo)<2,'filter en toonhoogte terug');
 b.ms(400);ok(sec()==s0&&''+b.pat()==pat&&''+b.eeprom==ee,'sectie, patroon en opslag onveranderd');
 ok(!hang(midi(b)),'MIDI: niets hangt');
 finish();

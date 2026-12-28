@@ -90,8 +90,10 @@ De chip krijgt het geluid niet binnen. Hij maakt de filterspanning en de toonhoo
 | Doel | Toetsen: verhouding tot de noot |
 |---|---|
 | Uit | C |
-| Filter (wit) | D ½, E 1, F 1½, G 2, A 3, B 4, hoge C 8 |
-| Oscillator (zwart), ook op CV OUT | C# ½, D# 1, F# 2, G# 3, A# 5 |
+| Oscillator (wit), klinkt als ringmodulatie, ook op CV OUT | D ½, E 1, F 1½, G 2, A 3, B 4, hoge C 8 |
+| Filter (zwart) | C# ½, D# 1, F# 2, G# 3, A# 5 |
+
+In vorige versies was dit andersom. Een effect dat al in een patroon staat blijft op dezelfde toets, en wisselt dus van filter naar oscillator of omgekeerd.
 
 Per noot: DOWN + toets in PITCH MODE, bij een ingehouden of net ingevoerde noot.
 
@@ -103,7 +105,7 @@ Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een ec
 
 Buiten PITCH MODE werken dezelfde effecten live, zolang je de toets vasthoudt:
 
-- DOWN + toets: filter- of oscillatoreffect.
+- DOWN + toets: oscillatoreffect (wit) of filtereffect (zwart).
 - UP + toets: subdivision of ringmodulatie.
 - UP + C#: LFO van 1 maat op elke noot. De golf loopt gelijk met die van het patroon.
 

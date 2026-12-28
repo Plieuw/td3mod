@@ -15,6 +15,6 @@ b.setKey(18,0);fine(100);ok(pwm()-lo>2,'UP loslaten mag, de toets telt');b.setKe
 const ring=()=>!!(b.timers[0x40014400].ctl0&1),any=(f,ms=400)=>{let q=0;for(let i=0;i<ms;i++){fine(1);q|=f()}return !!q};
 b.dn(18);b.setKey(11,1);fine(40);b.setKey(5,1);fine(40);ok(any(ring)&&any(()=>pwm()-lo>3),'UP + G en C# samen');b.setKey(11,0);fine(45);ok(!any(ring)&&any(()=>pwm()-lo>3),'G los: ring stopt, LFO blijft');
 b.setKey(11,1);fine(40);b.setKey(5,0);fine(45);ok(any(ring)&&!any(()=>pwm()-lo>2),'C# los: LFO stopt, ring blijft');b.setKey(11,0);b.setKey(18,0);fine(45);ok(!any(ring),'alles uit');
-b.dn(17);b.setKey(5,1);fine(40);ok(any(()=>b.timers[0x40000000].car!=16799)&&!any(()=>pwm()-lo>2),'DOWN + C# blijft het oscillatoreffect');b.setKey(5,0);b.setKey(17,0);fine(40);
+b.dn(17);b.setKey(5,1);fine(40);ok(any(()=>T0.car!=6719)&&!any(()=>T0.chcv[0]/(T0.car+1)-lo/6720>.004),'DOWN + C# blijft een effect, geen LFO');b.setKey(5,0);b.setKey(17,0);fine(40);
 stop();ok(''+b.pat()==pat&&''+b.eeprom==ee,'patroon en opslag ongewijzigd');ok(!hang(midi(b)),'geen hangende noten na live LFO');
 finish(b);

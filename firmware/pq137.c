@@ -148,13 +148,13 @@ static void cutoff(int on, u32 v)
 
 /* ---- effects: the chip never sees the audio, but both control voltages are PWM.
  * Normally their carrier is 10 / 25 kHz and filtered away. Here it runs at a ratio of the
- * note, from the crystal clock, so the ripple modulates the filter (white keys) or the
- * oscillator (black keys) at audio rate. The average voltage stays the same. */
+ * note, from the crystal clock, so the ripple modulates the oscillator (white keys) or the
+ * filter (black keys) at audio rate. The average voltage stays the same. */
 static const u32 fx_per[12] = { 5137112, 4848788, 4576646, 4319778, 4077328, 3848485, 3632487, 3428611, 3236178, 3054545, 2883107, 2721291 }; /* 168 MHz / C1..B1 */
 /*                       C  C# D  D# E  F  F# G  G# A  A# B  C' */
 static const u8 fx_ratio[] = { 0, 1, 1, 2, 2, 3, 4, 4, 6, 6, 10, 8, 16 }; /* twice the frequency ratio */
 static u32 stored_fx(u32 n) { return nibm(S.fx, n, sizeof fx_ratio - 1u); }
-#define FX_PITCH 0x54au /* black keys */
+#define FX_PITCH 0x1ab4u /* white keys, except C = off */
 #define TF 0x40012c00u /* TIMER0: filter */
 #define TP 0x40000000u /* TIMER1: pitch */
 static u32 carrier(u32 tim, u32 full, u32 t)

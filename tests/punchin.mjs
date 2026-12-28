@@ -11,8 +11,8 @@ const start=()=>{dn(1,110);up(1,1)},stop=()=>{dn(1,110);up(1,60)};
 b.tap(2);b.tap(4);b.tap(6);b.tap(8);b.tap(20);b.dn(9);b.tap(23);b.up(9);b.tap(11);b.tap(13);b.dn(18);b.tap(6);b.up(18);b.tap(2);
 const pat=''+b.pat(),ee=''+b.eeprom,all=[];const mid=()=>{const m=midi(b);all.push(...m);return m};midi(b);start();fine(200);
 // 1: DOWN: direct aan, direct uit
-dn(17);b.setKey(8,1);let t=wait(F);ok(t<40,'DOWN + E: filtereffect aan na '+t+' ms');fine(300);ok(F(),'blijft aan zolang de toets vast is');b.setKey(8,0);t=wait(()=>!F());ok(t<40,'loslaten: uit na '+t+' ms, met DOWN nog vast');
-b.setKey(7,1);t=wait(P);ok(t<40,'DOWN + D#: oscillatoreffect aan');up(17);fine(150);ok(P(),'DOWN loslaten mag, de toets telt');b.setKey(7,0);t=wait(()=>!P());ok(t<40,'en weer uit');
+dn(17);b.setKey(7,1);let t=wait(F);ok(t<40,'DOWN + D#: filtereffect aan na '+t+' ms');fine(300);ok(F(),'blijft aan zolang de toets vast is');b.setKey(7,0);t=wait(()=>!F());ok(t<40,'loslaten: uit na '+t+' ms, met DOWN nog vast');
+b.setKey(8,1);t=wait(P);ok(t<40,'DOWN + E: oscillatoreffect aan');up(17);fine(150);ok(P(),'DOWN loslaten mag, de toets telt');b.setKey(8,0);t=wait(()=>!P());ok(t<40,'en weer uit');
 // 2: UP: subdivision, in de maat
 const bar=()=>{fine(20);steps=[];edges=[];fine(1290);const o=[];for(let i=0;i+1<steps.length;i++){const[a,s]=steps[i],z=steps[i+1][0],e=edges.filter(x=>x[0]>=a-3&&x[0]<z-3);o[(s+7)%8]??={a,z,up:e.filter(x=>x[1]).map(x=>x[0]-a),e}}return o};
 let x=bar();ok(x[0].up.length==1&&x[1].up.length==1&&x[6+0]!=null&&!x[3].up.length,'zonder punch-in: 1 aanslag per step, rust stil '+x.map(y=>y.up.length));const own=x.map(y=>y.up.length)+'';
@@ -23,7 +23,7 @@ b.setKey(9,0);fine(45);x=bar();ok(''+x.map(y=>y.up.length)==own,'loslaten: weer 
 // begint het midden in een step, dan toch in de maat
 b.setKey(9,1);fine(40);{const m=[];steps=[];edges=[];fine(260);const s0=steps[0][0],w=(steps[1][0]-s0)/8;for(const e of edges)if(e[1]&&e[0]<s0)m.push(Math.abs((s0-e[0])/w-Math.round((s0-e[0])/w))*w);ok(m.every(v=>v<2.5),'ook in de lopende step in de maat '+m.map(v=>v.toFixed(1)))}b.setKey(9,0);fine(40);
 // 3: UP: ringmodulatie, samen met DOWN, en een toets zonder functie
-b.setKey(11,1);t=wait(R);ok(t<130,'UP + G: ringmodulatie na '+t+' ms');b.setKey(18,0);fine(40);dn(17);b.setKey(8,1);t=wait(F);x=bar();ok(F()&&!x[3].up.length&&x[1].up.length>=12,'UP- en DOWN-effect samen, rust stil: '+x.map(y=>y.up.length));b.setKey(8,0);b.setKey(17,0);b.setKey(11,0);fine(45);ok(!F()&&!R(),'alles uit na loslaten');
+b.setKey(11,1);t=wait(R);ok(t<130,'UP + G: ringmodulatie na '+t+' ms');b.setKey(18,0);fine(40);dn(17);b.setKey(7,1);t=wait(F);x=bar();ok(F()&&!x[3].up.length&&x[1].up.length>=12,'UP- en DOWN-effect samen, rust stil: '+x.map(y=>y.up.length));b.setKey(7,0);b.setKey(17,0);b.setKey(11,0);fine(45);ok(!F()&&!R(),'alles uit na loslaten');
 dn(18);b.setKey(5,1);x=bar();ok(''+x.map(y=>y.up.length)==own,'UP + C# is de LFO en herhaalt niet '+x.map(y=>y.up.length));b.setKey(5,0);
 // 4: stop en start met de toets vast
 b.setKey(16,1);fine(200);b.setKey(18,0);mid();stop();edges=[];fine(80);ok(!gate()&&!edges.length&&!R(),'stop met de toets vast: stil');start();fine(20);ok(wait(R)<130,'START met de toets vast: werkt vanaf het begin');b.setKey(16,0);t=wait(()=>!R());ok(t<40,'loslaten: uit');fine(300);

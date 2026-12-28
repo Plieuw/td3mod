@@ -39,7 +39,7 @@ b.setKey(21,1);fine(130);b.dn(8);b.up(8);fine(100);r=notes(rec(300)).map(sum);ok
 b.dn(21);b.up(21);b.ms(900);ok(sec()!=s0,'kort tikken op SLIDE = sectie B');b.dn(19);b.up(19);b.ms(900);ok(sec()==s0,'kort tikken op ACCENT = sectie A');
 stop();ok(!hang(midi(b).filter((x,i,a)=>i>=a.findIndex(y=>y.startsWith('90'))))&&!pin(1,5),'niets hangt na punch-in');
 // samen met de klokeffecten: timers en CV kloppen na afloop
-for(const k of [8,7]){b.tap(2);b.dn(4);combo(17,k);combo(19,6);combo(21,6);b.ms(40);const v=T1(),w=T0();ok(cvn(v.chcv[0]*16800/(v.car+1))==24&&Math.abs(w.chcv[0]/(w.car+1)-lo/6720)<.004,'terug na punch met klokeffect '+(k==8?'filter':'oscillator'));b.up(4);b.tap(2)}
+for(const k of [8,7]){b.tap(2);b.dn(4);combo(17,k);combo(19,6);combo(21,6);b.ms(40);const v=T1(),w=T0();ok(cvn(v.chcv[0]*16800/(v.car+1))==24&&Math.abs(w.chcv[0]/(w.car+1)-lo/6720)<.004,'terug na punch met klokeffect '+(k==7?'filter':'oscillator'));b.up(4);b.tap(2)}
 // oude opslag (zonder punch) blijft geldig
 {const ee=Buffer.from(b.eeprom);ee.fill(0xff,0x2816,0x2820);ee[0x2800]=3;ee[0x2814]&=15;let x=0x5a;for(let i=0;i<21;i++)x^=ee[0x2800+i];ee[0x2815]=x;const c=await boot('build/patched.bin',{ee});ok(c.r8(0x20001a50)==3&&[0,1,2,3,4,5,6,7].every(i=>!c.r8(0x20001a68+i)),'subdivisions van de vorige versie blijven, punch leeg')}
 // vibratoversie: eigen controle op byte 24, nog geen punch
