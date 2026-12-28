@@ -239,13 +239,14 @@ static void punch(u32 n, u32 p)
 }
 static void punch_tick(void) /* 100 us */
 {
-    u32 t = S.pt, a = S.pp & 3u, g = t % 20u;
-    if (!t) return;
+    u32 t = S.pt;
+    if (!t) return; /* no modulo or punch state reads on the idle 100 us tick */
+    u32 a = S.pp & 3u;
     if ((a & 1u) && t <= P_CV) PWM = t == P_CV ? S.ppw : S.fsc ? S.fsc : 0x1a3fu;
     if (t == P_CV && S.pp > 3u) { M32(0x48000018u) = 8; PCV = S.ppc; }
     if (a > 1u) {
         GPIOB_BC = 8;
-        if (!S.rn && (PLAYING || S.aud)) { if (g == 10u) gate_off(); if (!g) gate_on(); }
+        if (!S.rn && (PLAYING || S.aud)) { u32 g = t % 20u; if (g == 10u) gate_off(); if (!g) gate_on(); }
     }
     if (t == P_END) { if (a > 1u && S.rvel != VEL_ACC) GPIOB_BOP = 8; t = (u32)-1; }
     S.pt = (u8)(t + 1u);
@@ -256,7 +257,9 @@ static void punch_tick(void) /* 100 us */
 #define CC_MAX 8u
 __attribute__((used)) const volatile u8 cc_cfg[1 + CC_MAX] = { 40, 74, 0x80 | 107, 40, 50, 69, 0xff, 0xff, 0xff };
 
-struct tx { u32 pk[CC_MAX + 4u]; u8 din[(CC_MAX + 4u) * 3u]; u32 k; };
+/* At most two note-offs (old legato + current), eight CCs and one note-on. */
+#define TX_MAX (CC_MAX + 3u)
+struct tx { u32 pk[TX_MAX]; u8 din[TX_MAX * 3u]; u32 k; };
 static void add(struct tx *t, u32 st, u32 a, u32 b)
 {
     st |= OUT_CH & 15u;
@@ -308,7 +311,7 @@ static u32 rat_start(u8 ix, u32 dur)
     return n;
 }
 static void rat_stop(void) { S.rn = 0; ring(0); S.ssub = 0; S.moff = S.mon = 0; }
-static int kind(u32 s) { return (M16(PAT_A + 0x36u) >> s & 1) ? 0 : (M16(PAT_A + 0x34u) >> s & 1) ? 2 : 1; }
+static int kind(u32 s) { u32 m = M32(PAT_A + 0x34u) >> s; return (m & 0x10000u) ? 0 : (m & 1u) ? 2 : 1; }
 
 /* ---- cutoff movement: slide to the next note, open or close, and an LFO ---- */
 static u32 lfo_of(void) { return S.llfo ? S.llfo : S.lr; }
@@ -361,12 +364,15 @@ static int usb_ok(void) { return USB_FREE || M8(M32(0x20000574u) + 0xdu) != 3; }
 static void mv_tick(void) /* main loop, about every ms; runs masked */
 {
     if (punch_cv()) return;
+    u32 vb = S.vb, move = S.mk || lfo_of();
+    if (!vb && S.psc && PCV != S.pset) pitch(0); /* pitch bend moved the oscillator */
+    if (!vb && !move) return; /* static notes do not need a timer read or division */
     u32 p = S.since, ls = S.lstep, d = step_ticks();
-    if (S.vb) { /* one cycle per step, starts at the note itself */
+    if (vb) { /* one cycle per step, starts at the note itself */
         u32 a = (p % d * 1024u / d + 256u) & 1023u;
         pitch(((int)(a < 512u ? a : 1024u - a) - 256) / VIB_DEPTH);
-    } else if (S.psc && PCV != S.pset) pitch(0); /* pitch bend moved the oscillator */
-    if (!S.mk && !lfo_of()) return;
+    }
+    if (!move) return;
     if (S.aud) { p %= d; if (S.mk > 1 && S.ssub) p = S.redge ? p | 1u : 0; }
     u32 v = mv_val(ls, p, d);
     cutoff(1, v);
@@ -391,20 +397,23 @@ static void rat_tick(void)
 {
     u32 n = S.rn;
     if (!n) return;
-    if (S.grace) S.grace--;
-    if (!PLAYING && !S.aud && !S.grace) { S.rn = 0; ring_end(); return; }
+    u32 grace = S.grace;
+    if (grace) S.grace = (u8)--grace;
+    if (!PLAYING && !S.aud && !grace) { S.rn = 0; ring_end(); return; }
     /* In phase units of 1/4 of a repeat: 1 high, 3 low. Ring keeps its
      * original eight equal timing slots and the hardware oscillator's 50% duty. */
-    u32 d = S.rdur * (S.ssub >= RING ? 2u : S.redge & 1u ? 3u : 1u);
-    if ((S.racc += 4u * n) < d) return;
-    S.racc -= d;
-    u32 e = S.redge + 1u;
+    u32 e = S.redge, rg = S.ssub >= RING;
+    u32 d = S.rdur * (rg ? 2u : e & 1u ? 3u : 1u);
+    u32 a = S.racc + 4u * n;
+    if (a < d) { S.racc = a; return; }
+    S.racc = a - d;
+    e++;
     if (e >= 2u * n) {
         if (!S.aud && !S.rg) { S.rn = 0; return; }
         e = 0;
     }
     S.redge = (u8)e;
-    if (S.ssub >= RING) { /* silent for the last eighth unless sliding or tied */
+    if (rg) { /* silent for the last eighth unless sliding or tied */
         if (e == 7 && !S.aud && !SEQ_SLIDE && st_step_kind(SEQ_STEP) != 1) { S.rn = 0; ring_end(); }
     } else if (pulse(e)) {
         if (e & 1u) {
@@ -523,12 +532,13 @@ void hk_boot(void)            /* main(): before any EEPROM access */
     st_gpio_init();
 }
 /* ---- punch-in: change under the sounding note, now and again on release ---- */
-static void fx_now(void)
+static void fx_now(int change)
 {
     if (!PLAYING || !S.cur) return;
     punch_wait();
-    fx_set(S.cur, 0);
-    fx_set(S.cur, fx_of(S.cn));
+    /* fx_set already restores the inactive carrier when routing changes.
+     * Do not reset both timers first, or restart them for an LFO-only change. */
+    if (change) fx_set(S.cur, fx_of(S.cn));
     cutoff(S.pon, mv_val(S.lstep, S.since, step_ticks()));
 }
 static void sub_now(void) /* falls in with the running step, as if it had started with it */
@@ -561,7 +571,7 @@ static void lfo_in(u8 on) /* DOWN + UP + C#: LFO of 1 bar on every note */
     u32 o = mask_seq();
     S.llfo = on;
     S.pon |= on;
-    fx_now();
+    fx_now(0);
     unmask(o);
 }
 static void fx_in(u32 id, int up) /* id 0 = released */
@@ -570,7 +580,7 @@ static void fx_in(u32 id, int up) /* id 0 = released */
     if (up) {
         S.pku = (u8)id; S.psub = id ? sub_key(v) + 1u : 0; /* black keys: see live_down */
         if (S.hit < 7u) sub_now();
-    } else { S.pkd = (u8)id; S.live = id ? (u8)(v + 1u) : 0; fx_now(); }
+    } else { S.pkd = (u8)id; S.live = id ? (u8)(v + 1u) : 0; fx_now(1); }
     unmask(o);
 }
 static void play(u32 note, u32 n, u32 ls)
@@ -620,12 +630,12 @@ void hk_ee_write(u32 addr, const u8 *src, u32 len) /* replaces 0x08003b06 */
     addr &= 0xffffu;
     ee_put(addr, src, len);
     if (len != 0x38u || addr >= 0x1000u || (addr & 0x3fu)) return;
-    u8 b[16 + ALL_LEN + 1u], *e = b + 16; /* cut, clip, sub.. as in struct st */
-    zero(b, sizeof b);
+    u8 b[8 + ALL_LEN + 1u], *e = b + 8; /* snapshot only the stored cut + extension, not the clipboard */
     if ((u32)src == CLIP_A) { copy(S.cut, S.clip, 8); copy(S.sub, S.clipext, ALL_LEN); }
-    else if ((u32)src != PAT_A) goto out;
+    else if ((u32)src != PAT_A) { zero(b, 8 + ALL_LEN); goto out; }
     else if (M32(PAT_A + 0x34u) == 0xffff0000u) wipe(); /* cleared */
-    copy(b, S.cut, 16 + ALL_LEN);
+    copy(b, S.cut, 8);
+    copy(e, S.sub, ALL_LEN);
 out:
     e[20] = (e[20] & 15u) | mark(e);
     e[21] = check(e, 21);

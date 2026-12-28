@@ -41,9 +41,12 @@ put(0x8003b06,bytes.fromhex('10b50c46'),br(0x8003b06,sym['hk_ee_write'],False))
 put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.fromhex('7027'),bytes.fromhex('7d27'))
 put(0x800805e,bytes.fromhex('5021'),bytes.fromhex('3f21')); put(0x8007f72,bytes.fromhex('5027'),bytes.fromhex('3f27')) # gewone noten: 63
 add=open(O/'pq.bin','rb').read(); add+=b'\0'*(-len(add)%4)
+# The padded payload must obey the same protected flash boundary as pq.ld.
+limit=0x0800fc00
+if B+len(img)+len(add)>=limit: sys.exit('Padded add-on exceeds safe flash boundary')
 img+=add; open(O/'patched.bin','wb').write(img)
 data=json.dumps({'patches':patches,'add':add.hex(),'cc':sym['cc_cfg']-B,'crcIn':zlib.crc32(orig),'crcOut':zlib.crc32(img)},separators=(',',':'))
 (O/'patch.json').write_text(data)
 maker=(H/'installer.template.html').read_text(encoding='utf-8').replace('/*PATCH*/',data)
 (O/'TD-3-MO-plieuwski-installer.html').write_text(maker,encoding='utf-8')
-print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)))
+print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)),'headroom',limit-B-len(img),'bytes')
