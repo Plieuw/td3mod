@@ -6,7 +6,12 @@ b.ms=b.fine;
 const sub=()=>[...b.e.mem_read(0x20001a50,8)].flatMap(x=>[x&15,x>>4]), gate=()=>(b.gpio[1].octl>>>5)&1;
 // gate op 100 us volgen via schrijfacties
 let edges=[]; const gw=b.gpioChanged.bind(b); let lg=gate(); b.gpioChanged=i=>{gw(i);const g=gate();if(g!=lg){edges.push([b.insnTotal,g]);lg=g}};
-midi(b); b.tap(2); b.dn(4); b.tap(18); ok(b.u32(0x20000398)&0x100,'lampje UP aan'); b.up(4); ok(b.pat()[1]==36,'UP tikken = octaaf hoger '+b.pat()[1]);
+midi(b); b.tap(2); b.dn(4); b.dn(18); b.setKey(18,0);
+// De originele firmware wist het UP-bit af en toe tussen twee toetsscans.
+let leds=0;
+for(let ms=0;ms<35;ms++){b.ms(1);leds|=b.u32(0x20000398)}
+ok(leds&0x100,'UP-bit gezet na loslaten');
+b.up(4); ok(b.pat()[1]==36,'UP tikken = octaaf hoger '+b.pat()[1]);
 b.dn(8); b.dn(18); b.dn(9); b.ms(60); b.up(9); b.up(18); b.up(8); ok(b.pat()[2]==28&&sub()[1]==4,'noot vast: UP + F = 8, geen octaaf '+b.pat()[2]+' '+sub()[1]);
 b.tap(11); b.dn(18); b.tap(7); b.up(18); ok(sub()[2]==2&&b.pat()[0x32]==3,'noot los: UP + D# = 3');
 b.dn(18); b.tap(5); b.up(18); ok(sub()[2]==2&&b.pat()[0x32]==3,'C# doet niets');
