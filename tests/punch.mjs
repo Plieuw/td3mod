@@ -1,9 +1,8 @@
 // Punch: ACCENT / SLIDE inhouden. Verloop van filter, pitch, gate en accent; opslag; punch-in tijdens play
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
-const fine=t=>{for(let i=0;i<t*20;i++)if(!b.runCycles(8400))throw new Error(b.lastError)};
-const di=b.deliverException.bind(b);b.deliverException=k=>{try{di(k)}catch(e){console.log('FOUT interrupt',k,String(e));f++;throw e}};
+import {boot,midi,hang,ok,finish} from './bord.mjs';
+const b=await boot();
+const {fine}=b;
+const di=b.deliverException.bind(b);b.deliverException=k=>{try{di(k)}catch(e){ok(false,'interrupt '+k+' '+e);throw e}};
 const T0=()=>b.timers[0x40012c00],T1=()=>b.timers[0x40000000],pin=(p,k)=>b.gpio[p].octl>>>k&1;
 const st=()=>({pwm:T0().chcv[0],cv:T1().chcv[0],gate:pin(1,5),acc:1-pin(1,3),sl:pin(0,3)});
 const lo=st().pwm, play=()=>{b.dn(1);fine(60);b.setKey(1,0)}, stop=()=>{b.dn(1);b.ms(60);b.up(1);b.ms(80)};
@@ -28,7 +27,7 @@ ok(!s[1].open&&s[1].gates>=6&&s[1].acc>11&&s[1].acc<13&&s[1].end.gate&&!s[1].end
 ok(s[2].cv.includes(40)&&s[2].cv.at(-1)==28&&cvn(s[2].end.cv)==28&&s[2].end.sl&&s[2].gates==1,'val: start een octaaf hoger, dan slide-cap aan');
 ok(s[3].cv.includes(17)&&cvn(s[3].end.cv)==29&&s[3].open>3.5&&s[3].gates>=6,'octaaf lager omhoog, met klik en pomp');
 ok(s[4].acc>20&&!s[4].open&&s[4].gates==1&&cvn(s[4].end.cv)==31,'gewoon accent blijft gelijk');
-stop();let m=midi(b);const hang=m=>{let a={},x=0;for(const l of m){const[q,k]=l.split(' ');if(q=='90'){if(a[k])x++;a[k]=1}if(q=='80'){if(!a[k])x++;a[k]=0}}return x||Object.values(a).some(Boolean)};
+stop();let m=midi(b);
 ok(!hang(m),'MIDI: punch stuurt geen extra noten, niets hangt');ok(!pin(1,5)&&Math.abs(T0().chcv[0]-lo)<2,'stil en filter normaal na stop');
 // punch-in: ander patroon zonder punch
 b.tap(2);for(const k of [4,4,4,4])b.tap(k);b.tap(2);const sec=()=>b.r8(0x20000365),s0=sec();play();fine(100);
@@ -50,5 +49,4 @@ b.tap(2);b.dn(4);b.dn(17);b.dn(18);b.up(18);b.up(17);combo(21,6);combo(19,6);b.u
 {const c=await boot('build/patched.bin',{ee:Buffer.from(b.eeprom)});ok(c.r8(0x20001a66)==1&&c.r8(0x20001a68)==5,'vibrato + punch samen bewaard: '+c.r8(0x20001a66)+' '+c.r8(0x20001a68))}
 play();{const q=rec(700),a=q.filter(x=>x.cv<7000).map(x=>x.cv-6120);ok(q.some(x=>cvn(x.cv)==36)&&Math.max(...a)<=132&&Math.min(...a)>=-132&&Math.max(...a)>100&&Math.min(...a)<-100,'vibrato blijft rond de noot na de octaafval: '+Math.min(...a)+'..'+Math.max(...a))}
 stop();
-let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+finish(b);

@@ -1,8 +1,7 @@
 // Meeluisteren in PITCH MODE: elke invoer klinkt, op het huidige tempo; een rust is stil
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
-const fine=t=>{for(let i=0;i<t*20;i++)if(!b.runCycles(8400))throw new Error(b.lastError)},gate=()=>(b.gpio[1].octl>>>5)&1;
+import {boot,midi,ok,finish} from './bord.mjs';
+const b=await boot();
+const {fine}=b,gate=()=>(b.gpio[1].octl>>>5)&1;
 const T=()=>b.timers[0x40002000],step=()=>(T().psc+1)*(T().car+1)*6/168000;
 const dn=(k,t=25)=>{b.setKey(k,1);fine(t)},up=(k,t=25)=>{b.setKey(k,0);fine(t)},tap=k=>{dn(k);up(k)};
 const len=(max=1500)=>{let t=0;while(b.u32(0x200004dc)&&t<max){fine(1);t++}return t};      // tot de note off
@@ -21,4 +20,4 @@ midi(b);dn(20,450);const o=ons();up(20);ok(o.join()=='28','TIME lang (slide): la
 dn(18);dn(11);b.setKey(11,0);b.setKey(18,0);const rt=25+len();ok(Math.abs(rt-d)<20&&!(b.timers[0x40014400].ctl0&1),`ringmodulatie op de laatste noot klinkt een hele step: ${rt} ms`);
 dn(6);b.setKey(6,0);fine(10);dn(2);up(2);fine(40);ok(b.r8(0x20000364)==0&&!gate()&&!b.u32(0x200004dc),'PITCH MODE verlaten: meteen stil');
 ok(!(b.timers[0x40014400].ctl0&1)&&b.timers[0x40012c00].car==6719,'timers normaal');
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+finish();

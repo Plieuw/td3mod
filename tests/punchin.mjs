@@ -1,13 +1,12 @@
 // Punch-in: DOWN of UP + toets buiten PITCH MODE werkt zolang de toets ingedrukt is
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
+import {boot,midi,hang,ok,finish} from './bord.mjs';
+const b=await boot();
 const now=()=>b.insnTotal/168000,gate=()=>(b.gpio[1].octl>>>5)&1,F=()=>b.timers[0x40012c00].car!=6719,P=()=>b.timers[0x40000000].car!=16799,R=()=>!!(b.timers[0x40014400].ctl0&1);
 let edges=[],lg=gate(),steps=[],ls=0;const gw=b.gpioChanged.bind(b);b.gpioChanged=i=>{gw(i);const g=gate();if(g!=lg){edges.push([now(),g]);lg=g}};
-const fine=t=>{for(let i=0;i<t;i++){for(let j=0;j<20;j++)if(!b.runCycles(8400))throw new Error(b.lastError);const s=b.u32(0x20000420);if(s!=ls){steps.push([now(),s]);ls=s}}};
+const fine=t=>{for(let i=0;i<t;i++){b.fine(1);const s=b.u32(0x20000420);if(s!=ls){steps.push([now(),s]);ls=s}}};
 const dn=(k,t=40)=>{b.setKey(k,1);fine(t)},up=(k,t=40)=>{b.setKey(k,0);fine(t)},wait=c=>{let t=0;while(!c()&&t<300){fine(1);t++}return t};
 const start=()=>{dn(1,110);up(1,1)},stop=()=>{dn(1,110);up(1,60)};
-const hang=m=>{let a={},bad=0;for(const x of m){const[s,k]=x.split(' ');if(s=='90'){if(a[k])bad++;a[k]=1}if(s=='80'){if(!a[k])bad++;a[k]=0}}return bad||Object.values(a).some(Boolean)};
+
 // C, D, E, rust, F van 2 steps, G, A met eigen subdivision 2 = 8 steps
 b.tap(2);b.tap(4);b.tap(6);b.tap(8);b.tap(20);b.dn(9);b.tap(23);b.up(9);b.tap(11);b.tap(13);b.dn(18);b.tap(6);b.up(18);b.tap(2);
 const pat=''+b.pat(),ee=''+b.eeprom,all=[];const mid=()=>{const m=midi(b);all.push(...m);return m};midi(b);start();fine(200);
@@ -32,5 +31,4 @@ b.setKey(16,1);fine(200);b.setKey(18,0);mid();stop();edges=[];fine(80);ok(!gate(
 dn(18);for(const k of [9,12,4,16,6,11,8,10])for(const d of [37,61]){b.setKey(k,1);fine(d);b.setKey(k,0);fine(98-d)}up(18);fine(300);x=bar();ok(''+x.map(y=>y.up.length)==own&&!R(),'na snel wisselen weer normaal '+x.map(y=>y.up.length));
 stop();mid();edges=[];fine(60);ok(!gate()&&!edges.length,'stil na stop');ok(!hang(all),'geen hangende noten in '+all.length+' berichten');
 ok(b.r8(0x20000364)==0&&''+b.pat()==pat&&''+b.eeprom==ee,'patroon en geheugen ongewijzigd');
-let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+finish(b);

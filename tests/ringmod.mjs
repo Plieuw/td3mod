@@ -1,12 +1,11 @@
 // Ringmodulatie: subdivisions vanaf G schakelen de gate op een heel veelvoud van de nootfrequentie
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
-const fine=t=>{for(let i=0;i<t*20;i++)if(!b.runCycles(8400))throw new Error(b.lastError)};
+import {boot,midi,hang,ok,finish} from './bord.mjs';
+const b=await boot();
+const {fine}=b;
 const T=()=>b.timers[0x40014400], gate=()=>(b.gpio[1].octl>>>5)&1, hz=()=>168e6/((T().psc+1)*(T().car+1))/2;
 let edges=[],lg=gate();const gw=b.gpioChanged.bind(b);b.gpioChanged=i=>{gw(i);const g=gate();if(g!=lg){edges.push([b.insnTotal/168000,g]);lg=g}};
 const play=()=>{b.dn(1);fine(60);b.setKey(1,0)}, stop=()=>{b.dn(1);fine(60);b.up(1);fine(80)};
-const hang=m=>{let a={},bad=0;for(const x of m){const[s,k]=x.split(' ');if(s=='90'){if(a[k])bad++;a[k]=1}if(s=='80'){if(!a[k])bad++;a[k]=0}}return bad||Object.values(a).some(Boolean)};
+
 const rate=(e)=>{const u=e.filter(x=>x[1]).map(x=>x[0]);return 1000*(u.length-1)/(u[u.length-1]-u[0])};
 ok(T().ctl0==0,'timer staat uit na opstarten');
 // 1: elke toets, op lage C (midi 36, 65,406 Hz)
@@ -33,5 +32,4 @@ const c=k=>m.filter(x=>x.startsWith('90 '+k)).length;ok(Math.abs(c('24')-c('2b')
 stop();ok(!(T().ctl0&1)&&!gate(),'stop zet de timer en gate uit');edges=[];fine(100);ok(!edges.length,'stil na stop');ok(!hang([...m,...midi(b)]),'geen hangende noten');
 // 3: stoppen midden in een ring
 b.tap(2);b.dn(4);b.tap(23);b.tap(23);b.up(4);b.dn(18);b.tap(16);b.up(18);b.tap(2);midi(b);play();fine(120);ok(T().ctl0&1,'ring speelt');stop();edges=[];fine(100);ok(!(T().ctl0&1)&&!gate()&&!edges.length,'stop midden in een ring: stil');ok(!hang(midi(b)),'geen hangende noten na stop');
-let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+finish(b);

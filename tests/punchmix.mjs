@@ -1,7 +1,6 @@
 // Punch (ACCENT / SLIDE inhouden) samen met de punch-in FX (DOWN / UP + toets), tijdens het afspelen
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
+import {boot,midi,hang,ok,finish} from './bord.mjs';
+const b=await boot();
 const T0=b.timers[0x40012c00],T1=b.timers[0x40000000],pin=(p,k)=>b.gpio[p].octl>>>k&1,ring=()=>!!(b.timers[0x40014400].ctl0&1);
 const F=()=>T0.car!=6719,P=()=>T1.car!=16799,cvn=()=>Math.round((T1.chcv[0]*16800/(T1.car+1)-6120)/255)+24,lo=T0.chcv[0];
 const rec=ms=>{const r=[];for(let i=0;i<ms*20;i++){if(!b.runCycles(8400))throw new Error(b.lastError);if(i&1)r.push({open:T0.chcv[0]>=Math.min(T0.car,0x1a3f),acc:!pin(1,3),gate:pin(1,5),cv:cvn()})}return r};
@@ -25,5 +24,5 @@ dn(21);dn(19);rec(100);dn(18);dn(11);r=rec(300);r=rec(400);ok(ups(r)>20&&has(r,x
 // stop met alles vast
 dn(19);dn(17);dn(8);rec(100);b.setKey(1,1);rec(110);b.setKey(1,0);rec(80);r=rec(60);ok(r.every(x=>!x.gate&&!x.acc&&!x.open),'stop met knoppen vast: stil');up(8);up(17);up(19);rec(60);ok(!F()&&!P()&&!ring()&&Math.abs(T0.chcv[0]-lo)<2,'filter en toonhoogte terug');
 b.ms(400);ok(sec()==s0&&''+b.pat()==pat&&''+b.eeprom==ee,'sectie, patroon en opslag onveranderd');
-let a={},bad=0;for(const x of midi(b)){const[s,k]=x.split(' ');if(s=='90'){if(a[k])bad++;a[k]=1}if(s=='80'){if(!a[k])bad++;a[k]=0}}ok(!bad&&!Object.values(a).some(Boolean),'MIDI: niets hangt');
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+ok(!hang(midi(b)),'MIDI: niets hangt');
+finish();

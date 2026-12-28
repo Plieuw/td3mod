@@ -1,12 +1,11 @@
 // Cutoffbeweging, LFO en klokeffecten: invoer, opslag, verloop, timerfrequentie, MIDI en herstel na stop
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
-const fine=t=>{for(let i=0;i<t*20;i++)if(!b.runCycles(8400))throw new Error(b.lastError)};
+import {boot,midi,hang,ok,finish} from './bord.mjs';
+const b=await boot();
+const {fine}=b;
 const di=b.deliverException.bind(b);let isr='';b.deliverException=k=>{try{di(k)}catch(e){isr+=k+' '+e;throw e}};
 const T0=()=>b.timers[0x40012c00],T1=()=>b.timers[0x40000000],hz=t=>168e6/((t.psc+1)*(t.car+1)),duty=t=>t.chcv[0]/(t.car+1);
 const FN=(k)=>{b.dn(3);b.tap(k);b.up(3)}, play=()=>{b.dn(1);fine(60);b.setKey(1,0)}, stop=()=>{b.dn(1);b.ms(60);b.up(1);b.ms(80)};
-const hang=m=>{let a={},bad=0;for(const x of m){const[s,k]=x.split(' ');if(s=='90'){if(a[k])bad++;a[k]=1}if(s=='80'){if(!a[k])bad++;a[k]=0}}return bad||Object.values(a).some(Boolean)};
+
 const track=ms=>{const r=[];for(let i=0;i<ms;i++){fine(1);r.push(+(duty(T0())*6720).toFixed(0))}return r};
 const lo=T0().chcv[0], top=lo+Math.floor((0x1a3f-lo)*80/127);
 // 1: slide van C=dicht (waarde 1) naar open, 4 steps lang
@@ -29,8 +28,14 @@ b.dn(6);const cv=T1().chcv[0]/16800;b.dn(17);b.tap(7);const f2=hz(T1());ok(Math.
 b.tap(8);b.dn(17);b.dn(16);ok(Math.abs(hz(T0())-82.407*8)<1,'laatste noot, hoge C = 8x '+hz(T0()).toFixed(1));b.up(16);b.up(17);b.tap(9);b.dn(5);b.tap(17);b.up(5);ok(b.pat()[5]==13,'DOWN tikken = octaaf lager '+b.pat()[5]);
 b.tap(2);b.tap(6);b.tap(4);play();const seen=new Set();for(let i=0;i<1000;i++){fine(1);seen.add(Math.round(hz(T0()))+'/'+Math.round(hz(T1())))}console.log([...seen].join(' '));ok(['65/10000','25000/73','659/10000','25000/10000'].every(x=>seen.has(x))&&seen.size==4,'per step het juiste effect na herladen');stop();ok(T0().car==6719&&T1().car==16799&&Math.abs(T0().chcv[0]-lo)<2,'alles normaal na stop');ok(!hang(midi(b)),'geen hangende noten met effecten');
 b.dn(2);b.up(2);b.tap(4);b.tap(2);ok(b.eeprom.slice(0x2800,0x2814).every(x=>!x)&&!(b.eeprom[0x2814]&15)&&b.eeprom.slice(0x2816,0x2820).every(x=>!x),'nieuw patroon begint zonder effecten');
+// Ook met een geldige controlesom is effect 13 ongeldig. Beide timers blijven normaal.
+b.tap(6);
+b.eeprom[0x2815]^=b.eeprom[0x2808]^13;
+b.eeprom[0x2808]=13;
+b.tap(4);play();fine(150);
+ok(b.r8(0x20001a58)==13&&T0().car==6719&&T1().car==16799,'onbekend effect uit na herladen');
+stop();
 // 5: voorluisteren in PITCH MODE zonder iets te wijzigen (punch-in: zie punchin.mjs)
 b.tap(6);b.tap(2);for(const k of [4,6,8,9])b.tap(k);b.tap(2);const p8=''+b.pat();
 b.tap(2);b.dn(17);b.dn(8);ok(''+b.pat()==p8&&T0().car!=6719&&((b.gpio[1].octl>>>5)&1),'in PITCH MODE direct hoorbaar op een bestaand patroon');b.up(8);b.up(17);ok(T0().car==6719,'en weg na loslaten');b.tap(2);
-let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
-ok(!isr,'geen vastlopende interrupts '+isr);console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+ok(!isr,'geen vastlopende interrupts '+isr);finish(b);

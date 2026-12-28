@@ -1,8 +1,7 @@
 // Vibrato per noot: DOWN en UP samen in PITCH MODE, een golf per step
-import fs from 'fs'; import {boot,midi,BASE} from './bord.mjs';
-let f=0,n=0; const ok=(c,m)=>{n++;console.log((c?'ok   ':'FOUT ')+m);if(!c)f++};
-const b=await boot('build/patched.bin',{ee:fs.readFileSync(BASE+'/traces/boot_eeprom.bin')});
-const fine=t=>{for(let i=0;i<t*20;i++)if(!b.runCycles(8400))throw new Error(b.lastError)};
+import {boot,midi,ok,finish} from './bord.mjs';
+const b=await boot();
+const {fine}=b;
 const dn=(k,t=25)=>{b.setKey(k,1);fine(t)},up=(k,t=25)=>{b.setKey(k,0);fine(t)},tap=k=>{dn(k);up(k)},both=()=>{dn(17);dn(18);up(18);up(17)};
 const P=()=>b.timers[0x40000000],cv=()=>P().chcv[0]/(P().car+1)*16800,T=()=>b.timers[0x40002000],step=()=>(T().psc+1)*(T().car+1)*6/168000;
 const CV=k=>6120+255*(k-24); // 255 per halve toon
@@ -29,5 +28,4 @@ dn(17);b.setKey(7,1);fine(400);b.setKey(7,0);b.setKey(17,0);
 dn(1,110);up(1,80);ok(P().car==16799&&(cv()-6120)%255==0,'na stop op een zuivere toon '+cv());ok(''+b.pat()==pat,'patroon ongewijzigd');
 // opslag van een oudere versie: rest blijft geldig, vibrato leeg
 b.tap(6);b.ms(60);b.eeprom[0x2816]=b.eeprom[0x2817]=b.eeprom[0x2818]=0xff;b.tap(4);b.ms(60);ok(vib()==0&&[...b.e.mem_read(0x20001a58,8)].some(x=>x),'oud patroon: effecten blijven, geen vibrato');
-let low=0;for(let a=0x20001620;a<0x20001a20;a+=4)if(b.u32(a)){low=a;break} ok(low-0x20001620>200,'stackruimte over: '+(low-0x20001620));
-console.log(n,'controles',f,'fouten');process.exit(f?1:0);
+finish(b);

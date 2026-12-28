@@ -1,6 +1,5 @@
-import {boot,midi,BASE} from './bord.mjs'; import fs from 'fs';
-const ee=fs.readFileSync(BASE+'/traces/boot_eeprom.bin'); let f=0,n=0; const ok=(c,m)=>{n++;if(!c){f++;console.log('FAIL',m)}};
-const t=Date.now(); const b=await boot(process.argv[2]||'build/patched.bin',{ee}); console.log('boot',b.bootU,'units',(Date.now()-t)/1000,'s MO',b.r8(0x2000056c),'mode',b.r8(0x200003d4),'pwm',b.pwm().toString(16),'sp ok');
+import fs from 'fs'; import {boot,midi,ok,finish} from './bord.mjs';
+const t=Date.now(); const b=await boot(process.argv[2]); console.log('boot',b.bootU,'units',(Date.now()-t)/1000,'s MO',b.r8(0x2000056c),'mode',b.r8(0x200003d4),'pwm',b.pwm().toString(16),'sp ok');
 const base=b.pwm(); ok(b.r8(0x2000056c)==1,'mo'); ok(base==0xfbf,'base');
 midi(b); b.tap(2); ok(b.r8(0x20000364)==1,'pitch mode');
 b.tap(4); let p=b.pat(); ok(p[0x32]==1&&p[1]==0x18&&p[0x34]==1,'note1 '+p.join()); console.log(midi(b));
@@ -29,5 +28,4 @@ b.ms(100);b.tap(2);b.dn(4);b.tap(20);b.tap(23);b.up(4);b.tap(23);b.tap(8);b.tap(
 ok(p[0x32]==6&&p[0x34]==0x11&&(p[0x36]&0x3f)==0x28&&p[1]==0x18&&p[2]==28,'tie/rust: noot, tie, tie, rust, noot, rust '+p.join());
 b.dn(9);b.dn(20);b.ms(430);b.up(20);b.up(9);p=b.pat();ok(p[0x32]==8&&p[0x23]==0&&!(p[0x36]&0xc0),'TIME lang met noot vast: ook een tie, geen slide');
 for(let i=0;i<9;i++)b.tap(23);ok(b.pat()[0x32]==16,'niet verder dan 16 steps');b.tap(2);
-console.log(n,'checks',f,'failed',(Date.now()-t)/1000,'s');
-process.exit(f?1:0);
+finish();
