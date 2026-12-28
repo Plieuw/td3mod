@@ -20,8 +20,8 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | + DOWN vasthouden + toets | Klokeffect, zie hieronder |
 | + DOWN en UP samen | Vibrato aan / uit, één golf per step |
 | + FUNCTION + SLIDE | Cutoffbeweging: geen, slide, open, dicht |
-| FUNCTION + ACCENT | LFO op de cutoff: uit, 1, 2 of 4 maten |
-| FUNCTION + TIME MODE | Diepte van de LFO: midden, vol, klein |
+| + FUNCTION + ACCENT | LFO op de cutoff van deze noot: uit, 1, 2 of 4 maten |
+| FUNCTION + TIME MODE | Diepte van de LFO, voor het hele patroon: midden, vol, klein |
 | Noot los, dan UP + toets | Subdivision van de laatst ingevoerde noot |
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + TIME MODE of WRITE/NEXT tikken | Tie: per tik 1/16 langer |
@@ -46,17 +46,21 @@ Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triol
 
 Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume, op een heel veelvoud van de nootfrequentie. Dat volgt de noot en niet het tempo, zodat de boventonen harmonisch blijven.
 
-| G | G# | A | B | hoge C |
-|---|---|---|---|---|
-| 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 5× (2 octaven + grote terts) | 8× (3 octaven) |
+| G | G# | A | A# | B | hoge C |
+|---|---|---|---|---|---|
+| 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 6× (2 octaven + kwint) | 8× (3 octaven) | 12× (3 octaven + kwint) |
+
+Het zijn alleen octaven en kwinten, zodat het in majeur en mineur past. In patronen van een vorige versie wordt 5× nu 6×; 8× blijft 8×, maar zit nu onder B.
 
 In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
 
-Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in een ongebruikt deel van de EEPROM (0x2800), los van het patroon. SynthTribe bewaart ze niet.
+Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in ongebruikte delen van de EEPROM (0x2800 en 0x3200), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoffbeweging en LFO
 
-FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 12, krijgt elke herhaling een eigen stand. De LFO geldt voor het hele patroon en begint dicht bij START. Alles gaat ook via de cutoff-CC's naar buiten. Een nieuw patroon wist de LFO, dus stel die in na de eerste noot. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
+FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 12, krijgt elke herhaling een eigen stand. Alles gaat ook via de cutoff-CC's naar buiten. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
+
+De LFO zet je per noot aan en hoor je alleen op die noten. De golf zelf loopt door, ook onder de andere noten en rusten, dus een noot valt in waar de golf op dat moment is. Hij begint dicht bij START. Zonder START, in PITCH MODE, loopt hij door op het huidige tempo. De diepte geldt voor het hele patroon; een nieuw patroon zet die terug op midden. Patronen van een vorige versie houden hun LFO op elke noot.
 
 ## Vibrato
 
@@ -101,6 +105,7 @@ Buiten PITCH MODE werken dezelfde effecten live, zolang je de toets vasthoudt:
 
 - DOWN + toets: filter- of oscillatoreffect.
 - UP + toets: subdivision of ringmodulatie.
+- UP + C#: LFO van 1 maat op elke noot. De golf loopt gelijk met die van het patroon.
 
 Een effect start meteen, ook midden in een noot, en stopt bij loslaten. DOWN of UP zelf hoeft niet ingedrukt te blijven, dus je kunt van elk een effect tegelijk vasthouden. Subdivisions lopen gelijk met de step en rusten blijven stil. Het effect gaat zolang voor op dat van de noot zelf; lage C zet het effect van de noot dus tijdelijk uit. Het patroon verandert niet.
 
@@ -158,6 +163,8 @@ node tests/meeluisteren.mjs
 node tests/vibrato.mjs
 node tests/punch.mjs
 node tests/punchmix.mjs
+node tests/lfo.mjs
+node tests/lfolive.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 

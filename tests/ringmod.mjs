@@ -10,7 +10,7 @@ const rate=(e)=>{const u=e.filter(x=>x[1]).map(x=>x[0]);return 1000*(u.length-1)
 ok(T().ctl0==0,'timer staat uit na opstarten');
 // 1: elke toets, op lage C (midi 36, 65,406 Hz)
 b.tap(2); b.dn(4);
-for(const[k,x]of[[11,2],[12,3],[13,4],[15,5],[16,8]]){b.dn(18);b.tap(k);edges=[];fine(150);const m=rate(edges);b.up(18);ok(T().ctl0&1&&Math.abs(hz()-65.406*x)<.05*x&&Math.abs(m-65.406*x)<65.4*x*.02,`${x}x de noot: timer ${hz().toFixed(2)} Hz, gate ${m.toFixed(1)} Hz`)}
+for(const[k,x]of[[11,2],[12,3],[13,4],[14,6],[15,8],[16,12]]){b.dn(18);b.tap(k);edges=[];fine(150);const m=rate(edges);b.up(18);ok(T().ctl0&1&&Math.abs(hz()-65.406*x)<.05*x&&Math.abs(m-65.406*x)<65.4*x*.02,`${x}x de noot: timer ${hz().toFixed(2)} Hz, gate ${m.toFixed(1)} Hz`)}
 b.dn(18);b.tap(10);b.up(18);ok(!(T().ctl0&1),'F# = 12 blijft op tempo, timer uit');
 b.dn(18);b.tap(11);b.up(18);b.tap(17);ok(Math.abs(hz()-65.406)<.05,'octaaf lager: ring gaat mee '+hz().toFixed(2));b.tap(18);b.up(4);fine(150);edges=[]; /* de noot klinkt eerst zijn step uit */fine(60);ok(!(T().ctl0&1)&&!gate()&&!edges.length,'stil na loslaten');
 // 2: patroon: C ring, rust, E ring 2 steps lang, G gewoon, G# ring + slide, B gewoon, rust, rust

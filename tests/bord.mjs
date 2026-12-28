@@ -6,7 +6,7 @@ export const MU=createRequire(import.meta.url)(path.resolve('build/unicorn_arm.c
 export async function boot(img='build/patched.bin',{mo=1,ee=fs.readFileSync(BASE+'/traces/boot_eeprom.bin'),mode=0x200,group=0xe00}={}){
  const b=new TD3Board(await MU()); b.init(typeof img=='string'?fs.readFileSync(img):img);
  // een patroon laden gebeurt in de step-interrupt en duurt ruim 500000 instructies (3 ms), de grens van de emulator
- const es=b.e.emu_start.bind(b.e);b.e.emu_start=(a,u,t,c)=>es(a,u,t,c==500000?600000:c);
+ const es=b.e.emu_start.bind(b.e);b.e.emu_start=(a,u,t,c)=>es(a,u,t,c==500000?700000:c);
  if(ee)b.eeprom=new Uint8Array(ee); if(mo){const g=b.gpioIstat.bind(b);b.gpioIstat=i=>i==1?(g(i)&~0x8000)>>>0:g(i)}
  b.adcChannels=[1960,group,mode];
  const advance=(count,cycles)=>{for(let i=0;i<count;i++)if(!b.runCycles(cycles))throw new Error(b.lastError+' pc '+b.pc().toString(16))};

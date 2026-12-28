@@ -19,9 +19,9 @@ jobs:
         run: |
           cp extern/td3-re/web/unicorn_arm.js build/unicorn_arm.cjs # vooraf: anders kopieren alle tests dit tegelijk
           t() { if node "tests/$1.mjs" > "$1.log" 2>&1; then echo "ok $1"; else echo "MISLUKT $1"; touch mislukt; fi; }
-          (t invoer; t opslag) & t midi & t subdivisie & t modulatie & t ringmod & t punchin & t meeluisteren & t vibrato & (t punchmix; t punch) &
+          (t invoer; t opslag) & t midi & t subdivisie & t modulatie & t ringmod & t punchin & t meeluisteren & t vibrato & (t punchmix; t punch) & (t lfo; t lfolive) &
           wait
-          for f in invoer opslag midi subdivisie modulatie ringmod punchin meeluisteren vibrato punch punchmix; do echo "::group::$f"; cat "$f.log"; echo "::endgroup::"; done
+          for f in invoer opslag midi subdivisie modulatie ringmod punchin meeluisteren vibrato punch punchmix lfo lfolive; do echo "::group::$f"; cat "$f.log"; echo "::endgroup::"; done
           test ! -e mislukt
       - uses: actions/upload-artifact@v4
         with:
