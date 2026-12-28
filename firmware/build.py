@@ -18,7 +18,7 @@ def decode(u):
             out+=bytes(((d[i]>>2&15)<<4)|(d[i+1]>>2&15) for i in range(0,len(d),2))
     return bytes(out)
 orig=decode(open(sys.argv[1],'rb').read())
-subprocess.check_call(['arm-none-eabi-gcc',*'-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -fno-jump-tables -fno-inline-functions-called-once -fno-reorder-blocks -fno-schedule-insns2 -Wl,-e,hk_dispatch'.split(),'-T',str(H/'pq.ld'),str(H/'pq137.c'),'-o',str(O/'pq.elf')])
+subprocess.check_call(['arm-none-eabi-gcc',*'-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -fno-jump-tables -fno-inline-functions-called-once -fno-reorder-blocks -fno-schedule-insns2 -fno-caller-saves -Wl,-e,hk_dispatch'.split(),'-T',str(H/'pq.ld'),str(H/'pq137.c'),'-o',str(O/'pq.elf')])
 subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
 sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',str(O/'pq.elf')],text=True).splitlines()}
 img=bytearray(orig); assert len(img)==45764 and hashlib.sha256(img).hexdigest().startswith('c9c90f71')
