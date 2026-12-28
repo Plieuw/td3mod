@@ -24,7 +24,7 @@ b.setKey(9,0);fine(45);x=bar();ok(''+x.map(y=>y.up.length)==own,'loslaten: weer 
 b.setKey(9,1);fine(40);{const m=[];steps=[];edges=[];fine(260);const s0=steps[0][0],w=(steps[1][0]-s0)/8;for(const e of edges)if(e[1]&&e[0]<s0)m.push(Math.abs((s0-e[0])/w-Math.round((s0-e[0])/w))*w);ok(m.every(v=>v<2.5),'ook in de lopende step in de maat '+m.map(v=>v.toFixed(1)))}b.setKey(9,0);fine(40);
 // 3: UP: ringmodulatie, samen met DOWN, en een toets zonder functie
 b.setKey(11,1);t=wait(R);ok(t<130,'UP + G: ringmodulatie na '+t+' ms');b.setKey(18,0);fine(40);dn(17);b.setKey(7,1);t=wait(F);x=bar();ok(F()&&!x[3].up.length&&x[1].up.length>=12,'UP- en DOWN-effect samen, rust stil: '+x.map(y=>y.up.length));b.setKey(7,0);b.setKey(17,0);b.setKey(11,0);fine(45);ok(!F()&&!R(),'alles uit na loslaten');
-dn(18);b.setKey(5,1);x=bar();ok(''+x.map(y=>y.up.length)==own,'UP + C# is de LFO en herhaalt niet '+x.map(y=>y.up.length));b.setKey(5,0);
+dn(18);b.setKey(5,1);x=bar();ok(''+x.map(y=>y.up.length)==own,'UP + C# is eenmalige filtersnap en herhaalt niet '+x.map(y=>y.up.length));b.setKey(5,0);
 // 4: stop en start met de toets vast
 b.setKey(16,1);fine(200);b.setKey(18,0);mid();stop();edges=[];fine(80);ok(!gate()&&!edges.length&&!R(),'stop met de toets vast: stil');start();fine(20);ok(wait(R)<130,'START met de toets vast: werkt vanaf het begin');b.setKey(16,0);t=wait(()=>!R());ok(t<40,'loslaten: uit');fine(300);
 // 5: opnieuw en opnieuw indrukken

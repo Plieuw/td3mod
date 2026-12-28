@@ -2,7 +2,7 @@
 import {boot,midi,hang,ok,finish} from './bord.mjs';
 const b=await boot(),{fine}=b;
 const T0=b.timers[0x40012c00],pwm=()=>T0.chcv[0],lo=pwm(),amp=(0x1a3f-lo)*40/127;
-const lf=()=>[...b.e.mem_read(0x20001a70,4)],step=()=>b.u32(0x20000420);
+const lf=()=>[...b.e.mem_read(0x20001ac0,4)],step=()=>b.u32(0x20000420);
 const FN=k=>{b.dn(3);b.tap(k);b.up(3)},play=()=>{b.dn(1);fine(75);b.setKey(1,0)},stop=()=>{b.dn(1);b.ms(80);b.up(1);b.ms(80)};
 const rec=ms=>{const r=[];for(let i=0;i<ms;i++){fine(1);r.push({v:pwm()-lo,s:step()})}return r};
 // 1: invoer: C, E, G, B met LFO (vast en na loslaten), de andere noten zonder
@@ -35,6 +35,6 @@ b.dn(8);FN(19);const v2=pwm()-lo;ok(v2>amp*.12,'LFO op een nieuwe noot valt midd
 // 4: kopieren en plakken neemt de LFO mee
 b.tap(9);b.tap(4);const want=''+lf();FN(12);b.tap(9);ok(''+lf()!=want,'ander patroon, andere LFO');FN(14);b.ms(60);ok(''+lf()==want&&want=='1,0,0,0','plakken: '+lf());
 // 5: opslag van een oudere versie: LFO van het hele patroon wordt LFO op elke noot
-const old=async rate=>{const e=Buffer.from(b.eeprom);e.fill(0xff,0x3200,0x3400);e.fill(0,0x2800,0x2820);e[0x2814]=rate;e[0x2815]=0x5a^rate;e[0x2818]=0x5a;const c=await boot(undefined,{ee:e});return''+[...c.e.mem_read(0x20001a70,4)]};
+const old=async rate=>{const e=Buffer.from(b.eeprom);e.fill(0xff,0x3200,0x3400);e.fill(0,0x2800,0x2820);e[0x2814]=rate;e[0x2815]=0x5a^rate;e[0x2818]=0x5a;const c=await boot(undefined,{ee:e});return''+[...c.e.mem_read(0x20001ac0,4)]};
 ok(await old(1)=='85,85,85,85'&&await old(0)=='0,0,0,0','oud patroon met LFO houdt hem op elke noot, zonder blijft zonder');
 finish(b);

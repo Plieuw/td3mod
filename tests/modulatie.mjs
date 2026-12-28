@@ -33,7 +33,7 @@ b.tap(6);
 b.eeprom[0x2815]^=b.eeprom[0x2808]^13;
 b.eeprom[0x2808]=13;
 b.tap(4);play();fine(150);
-ok(b.r8(0x20001a58)==13&&T0().car==6719&&T1().car==16799,'onbekend effect uit na herladen');
+ok(b.r8(0x20001aa8)==13&&T0().car==6719&&T1().car==16799,'onbekend effect uit na herladen');
 stop();
 // 5: voorluisteren in PITCH MODE zonder iets te wijzigen (punch-in: zie punchin.mjs)
 b.tap(6);b.tap(2);for(const k of [4,6,8,9])b.tap(k);b.tap(2);const p8=''+b.pat();

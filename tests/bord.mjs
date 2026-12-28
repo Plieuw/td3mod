@@ -12,7 +12,7 @@ export async function boot(img='build/patched.bin',{mo=1,ee=fs.readFileSync(BASE
  const advance=(count,cycles)=>{for(let i=0;i<count;i++)if(!b.runCycles(cycles))throw new Error(b.lastError+' pc '+b.pc().toString(16))};
  b.ms=n=>advance(n*2,U);
  b.fine=n=>advance(n*20,U/10); // 50 µs per blok, voor de interrupt van 100 µs
- b.r8=a=>b.e.mem_read(a,1)[0]; b.pat=()=>[...b.e.mem_read(0x20000d54,0x38)]; b.cut=()=>[...b.e.mem_read(0x20001a40,8)].flatMap(x=>[x&15,x>>4]);
+ b.r8=a=>b.e.mem_read(a,1)[0]; b.pat=()=>[...b.e.mem_read(0x20000d54,0x38)]; b.cut=()=>[...b.e.mem_read(0x20001a90,8)].flatMap(x=>[x&15,x>>4]);
  b.pwm=()=>b.timers[0x40012c00].chcv[0]; b.dn=k=>{b.setKey(k,1);b.ms(35)}; b.up=k=>{b.setKey(k,0);b.ms(35)}; b.tap=k=>{b.dn(k);b.up(k)};
  b.ms(3400); b.bootU=5000; return b}
 export const midi=b=>{const o=[];let m=[];for(const x of b.midiTx){if(x>=0xf8)continue;if(x&128)m=[x];else m.push(x);if(m.length==3){o.push(m.map(x=>x.toString(16)).join(' '));m=[]}}b.midiTx.length=0;return o};

@@ -41,12 +41,12 @@ stop();ok(!hang(midi(b).filter((x,i,a)=>i>=a.findIndex(y=>y.startsWith('90'))))&
 // samen met de klokeffecten: timers en CV kloppen na afloop
 for(const k of [8,7]){b.tap(2);b.dn(4);combo(17,k);combo(19,6);combo(21,6);b.ms(40);const v=T1(),w=T0();ok(cvn(v.chcv[0]*16800/(v.car+1))==24&&Math.abs(w.chcv[0]/(w.car+1)-lo/6720)<.004,'terug na punch met klokeffect '+(k==7?'filter':'oscillator'));b.up(4);b.tap(2)}
 // oude opslag (zonder punch) blijft geldig
-{const ee=Buffer.from(b.eeprom);ee.fill(0xff,0x2816,0x2820);ee[0x2800]=3;ee[0x2814]&=15;let x=0x5a;for(let i=0;i<21;i++)x^=ee[0x2800+i];ee[0x2815]=x;const c=await boot('build/patched.bin',{ee});ok(c.r8(0x20001a50)==3&&[0,1,2,3,4,5,6,7].every(i=>!c.r8(0x20001a68+i)),'subdivisions van de vorige versie blijven, punch leeg')}
+{const ee=Buffer.from(b.eeprom);ee.fill(0xff,0x2816,0x2820);ee[0x2800]=3;ee[0x2814]&=15;let x=0x5a;for(let i=0;i<21;i++)x^=ee[0x2800+i];ee[0x2815]=x;const c=await boot('build/patched.bin',{ee});ok(c.r8(0x20001aa0)==3&&[0,1,2,3,4,5,6,7].every(i=>!c.r8(0x20001ab8+i)),'subdivisions van de vorige versie blijven, punch leeg')}
 // vibratoversie: eigen controle op byte 24, nog geen punch
-{const ee=Buffer.from(b.eeprom);ee.fill(0xff,0x2816,0x2820);ee[0x2814]&=15;let x=0x5a;for(let i=0;i<21;i++)x^=ee[0x2800+i];ee[0x2815]=x;ee[0x2816]=5;ee[0x2817]=0x80;ee[0x2818]=0x5a^5^0x80;const c=await boot('build/patched.bin',{ee});ok(c.r8(0x20001a66)==5&&c.r8(0x20001a67)==0x80&&[0,1,2,3,4,5,6,7].every(i=>!c.r8(0x20001a68+i)),'vibrato van de vorige versie blijft, punch leeg')}
+{const ee=Buffer.from(b.eeprom);ee.fill(0xff,0x2816,0x2820);ee[0x2814]&=15;let x=0x5a;for(let i=0;i<21;i++)x^=ee[0x2800+i];ee[0x2815]=x;ee[0x2816]=5;ee[0x2817]=0x80;ee[0x2818]=0x5a^5^0x80;const c=await boot('build/patched.bin',{ee});ok(c.r8(0x20001ab6)==5&&c.r8(0x20001ab7)==0x80&&[0,1,2,3,4,5,6,7].every(i=>!c.r8(0x20001ab8+i)),'vibrato van de vorige versie blijft, punch leeg')}
 // vibrato en punch op dezelfde noot, opslaan, opnieuw starten, afspelen
 b.tap(2);b.dn(4);b.dn(17);b.dn(18);b.up(18);b.up(17);combo(21,6);combo(19,6);b.up(4);b.tap(13);b.tap(2);b.ms(60);
-{const c=await boot('build/patched.bin',{ee:Buffer.from(b.eeprom)});ok(c.r8(0x20001a66)==1&&c.r8(0x20001a68)==5,'vibrato + punch samen bewaard: '+c.r8(0x20001a66)+' '+c.r8(0x20001a68))}
+{const c=await boot('build/patched.bin',{ee:Buffer.from(b.eeprom)});ok(c.r8(0x20001ab6)==1&&c.r8(0x20001ab8)==5,'vibrato + punch samen bewaard: '+c.r8(0x20001ab6)+' '+c.r8(0x20001ab8))}
 play();{const q=rec(700),a=q.filter(x=>x.cv<7000).map(x=>x.cv-6120);ok(q.some(x=>cvn(x.cv)==36)&&Math.max(...a)<=132&&Math.min(...a)>=-132&&Math.max(...a)>100&&Math.min(...a)<-100,'vibrato blijft rond de noot na de octaafval: '+Math.min(...a)+'..'+Math.max(...a))}
 stop();
 finish(b);

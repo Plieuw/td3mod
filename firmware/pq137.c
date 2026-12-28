@@ -75,12 +75,23 @@ enum { K_CLEAR = 0, K_START = 1, K_PITCH = 2, K_FN = 3, K_DOWN = 17, K_UP = 18, 
 enum { TIME_IDLE, TIME_PRESSED, TIME_LONG };
 
 struct st {
-    /* the 32 most used bytes first: short instructions, flash is nearly full */
-    volatile u8 open, nidx, fresh, ci, pos, aud, in, val, ssub, lshow, mk, lstep, rg, rn, nmode, mon,
-        tm_state, rnote, rvel, moff, applied, cc_on, mpos, vb, redge, cur, semi, acc, nsub, cc_last, oct_key, nfx;
-    /* ssub: subdivision index, rn: active repeat count, cur: sounding note, rg: ring modulation on */
-    /* from here 0x20001a40 */
-    u8 cut[8], clip[8];       /* 16 nibbles each: 0/14/15 none, 1..13 value */
+    /* The order is measured, not logical: bytes at 0-31, halfwords up to 62 and words up to 124
+     * take short instructions. Moving a field can cost dozens of bytes. */
+    volatile u8 pt, nsub, aud; u8 llfo, pin, slide; volatile u8 mon, lstep, in, nidx; u8 len; volatile u8 open, val;
+    u8 nvib, nlfo; volatile u8 fresh; u8 pon;
+    volatile u8 ci, ssub, pos, hit, lshow, rg, oct_key, rn, tm_state, moff, vb, acc, mk, redge, nmode;
+    u16 ppc, mlast, ppw; volatile u16 since; u16 pwm_base, pv, fsc, psc; volatile u16 meas; u16 pcv, tm_n, pset; volatile u16 rdur;
+    volatile u32 racc, fp; u32 own, ledsv;
+    u8 key; volatile u8 grace; u8 npu; volatile u8 rvel; signed char oct; volatile u8 live, psub, applied;
+    u8 mfrom, mto, cn, mlen, cv, cw, held, pkd, pku; volatile u8 rnote; u8 con, rel; volatile u8 mpos, cc_on;
+    u8 pp, amark; volatile u8 cur; u8 lr; volatile u8 nfx, cc_last, queued, semi;
+    /* ssub: subdivision index, rn: active repeat count, cur: sounding note, rg: ring modulation on,
+     * live = effect + 1, psub = subdivision + 1 while held; cn: note index, con: not a rest,
+     * rel: preview key released, lr: LFO of the sounding note, llfo: while held, pt: punch phase,
+     * queued, hit: black key, waiting and in this step (never stored);
+     * fp: 100 us, runs on, phase of the LFO while not playing */
+    /* fixed place, used by the tests: 0x20001a90 */
+    u8 cut[8] __attribute__((aligned(16))), clip[8]; /* 16 nibbles each: 0/14/15 none, 1..13 value */
     /* ALL_LEN bytes in this order, also in the EEPROM */
     u8 sub[8];                /* repeats per note, packed like cut, index into sub_n */
     u8 fx[8];                 /* effect per note, index into fx_ratio */
@@ -91,23 +102,8 @@ struct st {
     u8 pu[8];                 /* punch per note: bits 0-1 ACCENT level, bits 2-3 SLIDE level */
     u8 lf[4];                 /* LFO per note, 2 bits: off, 1, 2 or 4 bars; own record */
     u8 clipext[ALL_LEN];
-    u32 own;
-    u16 tm_n, pwm_base;
-    u8 key, slide, len, npu;
-    signed char oct;
-    volatile u8 live, psub, grace; /* live = effect + 1, psub = subdivision + 1 while held */
-    volatile u16 rdur, since, meas;
-    volatile u32 racc;
-    /* modulation and effects */
-    u8 mfrom, mto, mlen, pon, cv, cw;
-    u16 pv, mlast, fsc, psc, pcv, pset;
-    u32 ledsv;
-    u8 held, pkd, pku, cn, con, rel, nvib, pin, pp, amark, nlfo, lr, llfo; /* cn: note index, con: not a rest, rel: preview key released, lr: LFO of the sounding note, llfo: while held */
-    volatile u8 pt;
-    u16 ppw, ppc;
-    volatile u32 fp; /* 100 us, runs on: phase of the LFO while not playing */
 };
-_Static_assert(offsetof(struct st, cut) == 32, "cut must stay at 0x20001a40");
+_Static_assert(offsetof(struct st, cut) == 0x70, "tests expect cut at 0x20001a90");
 _Static_assert(offsetof(struct st, clipext) - offsetof(struct st, sub) == ALL_LEN, "EEPROM record size");
 extern struct st S; /* pq.ld: 0x20001a20, from the stock stack top up (the stack only grows down). Not volatile as a
  * whole: what the 100 us interrupt shares is, the rest is read again after mask_seq */
@@ -127,8 +123,9 @@ static void zero(volatile u8 *p, u32 n) { while (n--) *p++ = 0; }
 static void copy(volatile u8 *d, const volatile u8 *s, u32 n) { while (n--) *d++ = *s++; }
 
 static const u8 sub_n[RING] = { 1, 2, 3, 4, 8, 12 }; /* from RING on: see ring_x */
-/* C..C': straight on the white keys, triplets on the black ones, 0xff = no function */
-static const u8 sub_key[13] = { 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+/* subdivision index of a key, C..C': straight on the white keys, triplets on the black ones; C# has none */
+#define BLACK_KEYS 0x54au /* physical key color, independent of DOWN/STEP FX routing */
+static u32 sub_key(u32 semi) { return semi ? semi - 1u : 0; }
 static void gate_on(void) { if (!GATE_MUTE) GPIOB_BOP = 0x20; }
 static void gate_off(void) { GPIOB_BC = 0x20; }
 static u32 lev(u32 n) { return n ? ((n - 1u) * CUT_MAX + 6u) / 12u : 0; }
@@ -267,6 +264,7 @@ static void add(struct tx *t, u32 st, u32 a, u32 b)
     t->din[3u * t->k] = (u8)st; t->din[3u * t->k + 1u] = (u8)a; t->din[3u * t->k + 2u] = (u8)b;
     t->k++;
 }
+static void note_off(struct tx *t) { add(t, 0x80, NOTE_MIDI, 0x40); }
 /* one USB transfer: a second one from the same interrupt would flush the first */
 static void flush(struct tx *t) { if (t->k) { st_usb_tx(t->pk, t->k * 4u); st_din_tx(t->din, t->k * 3u); } }
 
@@ -300,11 +298,12 @@ static u32 rat_start(u8 ix, u32 dur)
 {
     u32 n = ix < RING ? sub_n[ix] : 4u; /* ring: only the step position, in eighths */
     S.rn = 0; /* off while changing: the 100 us interrupt preempts this one */
+    u32 old = S.ssub;
     S.ssub = ix;
     S.moff = S.mon = 0;
     S.racc = 0; S.redge = 0; S.grace = 100;
-    S.rdur = (u16)(dur < 2u * n ? 2u * n : dur > 60000u ? 60000u : dur);
-    if (ix < RING || !S.rg) ring(ix); /* a tied step runs on without a new phase */
+    S.rdur = (u16)(dur < 4u * n ? 4u * n : dur > 60000u ? 60000u : dur);
+    if (ix < RING || !S.rg || old != ix) ring(ix); /* a tied step runs on without a new phase */
     S.rn = n > 1 ? (u8)n : 0;
     return n;
 }
@@ -385,14 +384,20 @@ static void mv_tick(void) /* main loop, about every ms; runs masked */
     if (S.ci > CC_MAX) { S.ci = 0; S.cc_last = S.cv; }
 }
 
+/* In the 12-slot burst, fire at 0, 4, 7, 9, 10, 11: intervals 4/3/2/1/1.
+ * Ordinary ratchets retain every slot. The first attack is made by stock. */
+static int pulse(u32 e) { return S.hit != 10u || ((0xe91u >> (e >> 1)) & 1u); }
 static void rat_tick(void)
 {
     u32 n = S.rn;
     if (!n) return;
     if (S.grace) S.grace--;
     if (!PLAYING && !S.aud && !S.grace) { S.rn = 0; ring_end(); return; }
-    if ((S.racc += 2u * n) < S.rdur) return;
-    S.racc -= S.rdur;
+    /* In phase units of 1/4 of a repeat: 1 high, 3 low. Ring keeps its
+     * original eight equal timing slots and the hardware oscillator's 50% duty. */
+    u32 d = S.rdur * (S.ssub >= RING ? 2u : S.redge & 1u ? 3u : 1u);
+    if ((S.racc += 4u * n) < d) return;
+    S.racc -= d;
     u32 e = S.redge + 1u;
     if (e >= 2u * n) {
         if (!S.aud && !S.rg) { S.rn = 0; return; }
@@ -401,11 +406,11 @@ static void rat_tick(void)
     S.redge = (u8)e;
     if (S.ssub >= RING) { /* silent for the last eighth unless sliding or tied */
         if (e == 7 && !S.aud && !SEQ_SLIDE && st_step_kind(SEQ_STEP) != 1) { S.rn = 0; ring_end(); }
-    } else if (e & 1u) {
-        if (e == 2u * n - 1u && SEQ_SLIDE && !S.aud) return;
-        gate_off(); S.moff = 1;
-    } else {
-        gate_on(); S.mon = 1;
+    } else if (pulse(e)) {
+        if (e & 1u) {
+            if (e == 2u * n - 1u && SEQ_SLIDE && !S.aud) return;
+            gate_off(); S.moff = 1;
+        } else { gate_on(); S.mon = 1; }
     }
 }
 void hk_fast(void) /* TIMER14, 100 us, highest priority: no MIDI from here */
@@ -423,11 +428,11 @@ void hk_main(void) /* main loop: MIDI for the repeats */
     if ((S.moff || S.mon) && usb_ok()) {
         struct tx t; t.k = 0;
         u32 o = mask_seq(); /* the step interrupt must not cut into a message */
-        if (LEG_FLAG) { add(&t, 0x80, NOTE_MIDI, 0x40); NOTE_MIDI = LEG_MIDI; NOTE_ON = 1; LEG_FLAG = 0; }
-        if (S.moff && NOTE_ON) { add(&t, 0x80, NOTE_MIDI, 0x40); NOTE_ON = 0; }
+        if (LEG_FLAG) { note_off(&t); NOTE_MIDI = LEG_MIDI; NOTE_ON = 1; LEG_FLAG = 0; }
+        if (S.moff && NOTE_ON) { note_off(&t); NOTE_ON = 0; }
         S.moff = 0;
         if (S.mon && (PLAYING || S.aud)) {
-            if (NOTE_ON) add(&t, 0x80, NOTE_MIDI, 0x40);
+            if (NOTE_ON) note_off(&t);
             if (S.mk > 1 && S.ssub <= SUB_CC_MAX) {
                 u32 v = mv_val(S.lstep, 1, step_ticks());
                 cutoff(1, v); add_cc(&t, 1, v);
@@ -455,7 +460,13 @@ void hk_half(void) /* replaces 0x08007ca4: half-step gate and note off */
     }
     st_trig_tail();
 }
-static u8 sub_of(u32 n) { return S.psub ? S.psub - 1u : subix(S.sub, n); }
+static u8 sub_of(u32 n)
+{
+    /* C# leaves the held white/own subdivision alone; the other hits override
+     * it for one step. The white key remains independently held underneath. */
+    if (S.hit >= 7u) return S.hit - 5u; /* as sub_key */
+    return S.psub ? S.psub - 1u : subix(S.sub, n);
+}
 static u32 fx_of(u32 n) { return S.live ? S.live - 1u : stored_fx(n); }
 void hk_step_end(void) /* end of every step, before the step counter moves on */
 {
@@ -463,17 +474,19 @@ void hk_step_end(void) /* end of every step, before the step counter moves on */
     S.meas = S.since; S.since = 0; S.mlast = 0;
     S.lstep = S.lstep >= 191u ? 0 : S.lstep + 1u; /* whole number of LFO periods */
     if (k == 0) { /* rest: a pending note off still goes out */
-        S.rn = 0; ring_end(); S.con = 0; S.ssub = 0;
+        S.rn = 0; ring_end(); S.con = 0; S.ssub = S.hit = 0;
         if (S.mk) { S.mk = 0; S.mfrom = S.mto; }
     } else if (k == 2) {
         S.con = 1;
         rat_start(sub_of(S.cn), step_ticks());
     } else if (S.mpos < 15u) { /* tied step: keep repeating */
         S.mpos++;
-        if (S.ssub) {
-            rat_start(S.ssub, step_ticks());
+        u32 ix = S.ssub;
+        if (S.hit) { S.hit = 0; ix = sub_of(S.cn); }
+        if (S.ssub || ix) {
+            rat_start((u8)ix, step_ticks());
             if (!S.rg) gate_on();
-            S.mon = S.ssub < RING;
+            S.mon = ix < RING && (ix || !NOTE_ON);
         }
     }
     st_trig_tail();
@@ -484,7 +497,7 @@ static void note_out(u32 n, u32 vel, int leg)
 {
     struct tx t; t.k = 0;
     S.moff = S.mon = 0;
-    if (!leg && NOTE_ON) add(&t, 0x80, NOTE_MIDI, 0x40); /* last repeat still open */
+    if (!leg && NOTE_ON) note_off(&t); /* last repeat still open */
     add_cc(&t, S.pon, S.pv);
     n = (n + 12u) & 0x7fu;
     add(&t, 0x90, n, vel);
@@ -525,9 +538,12 @@ static void sub_now(void) /* falls in with the running step, as if it had starte
     int hold = SEQ_SLIDE || st_step_kind(SEQ_STEP) == 1, on;
     rat_stop();
     u32 n = rat_start((u8)ix, d);
+    d = S.rdur;
     if (p >= d) p = d - 1u;
-    u32 e = p * 2u * n / d;
-    S.racc = p * 2u * n % d;
+    u32 phase = p * 4u * n, q = phase / d, e;
+    if (!ix || ix >= RING) { e = q >> 1; q = e * 2u; }
+    else { e = (q >> 2) * 2u + ((q & 3u) != 0); q = (e >> 1) * 4u + (e & 1u); }
+    S.racc = phase - q * d;
     S.redge = (u8)e;
     if (ix >= RING) on = e < 7u || hold;
     else on = !(e & 1u) || (e == 2u * n - 1u && hold);
@@ -540,7 +556,7 @@ static void sub_now(void) /* falls in with the running step, as if it had starte
         S.moff = NOTE_ON != 0;
     }
 }
-static void lfo_in(u8 on) /* UP + C#: LFO of 1 bar on every note */
+static void lfo_in(u8 on) /* DOWN + UP + C#: LFO of 1 bar on every note */
 {
     u32 o = mask_seq();
     S.llfo = on;
@@ -552,13 +568,15 @@ static void fx_in(u32 id, int up) /* id 0 = released */
 {
     u32 o = mask_seq(), v = id - 4u;
     if (up) {
-        if (!id || sub_key[v] != 0xffu) { S.pku = (u8)id; S.psub = id ? sub_key[v] + 1u : 0; sub_now(); }
+        S.pku = (u8)id; S.psub = id ? sub_key(v) + 1u : 0; /* black keys: see live_down */
+        if (S.hit < 7u) sub_now();
     } else { S.pkd = (u8)id; S.live = id ? (u8)(v + 1u) : 0; fx_now(); }
     unmask(o);
 }
 static void play(u32 note, u32 n, u32 ls)
 {
     punch_wait();
+    S.rn = 0; /* the previous step must not fire into the new hit */
     if (S.rg) ring(0); /* slide out of a ring: stock sets the gate right after this */
     S.cur = (u8)note; S.cn = (u8)n;
     S.vb = (u8)bits(S.vib, n, 1);
@@ -568,7 +586,11 @@ static void play(u32 note, u32 n, u32 ls)
     st_set_note(note);
     fx_set(note, fx_of(n));
     cutoff(S.pon, S.pv);
-    punch(note, S.pin ? S.pin : bits(S.pu, n, 4));
+    S.hit = S.queued; S.queued = 0;
+    u32 p = S.pin ? S.pin : bits(S.pu, n, 4);
+    if (S.hit == 5u || S.hit == 12u) p |= 1u; /* filter snap / harmonic punch */
+    if (S.hit == 14u) p = (p & 3u) | 5u;    /* octave dive with filter snap */
+    punch(note, p);
 }
 void hk_step_note(u32 note) { play(note, SEQ_NOTE, S.lstep + 1u); } /* step player; the step counts from hk_step_end */
 void hk_first_note(u32 note) { S.lstep = 0; S.fp = 0; play(note, 0, 0); }     /* START */
@@ -657,7 +679,7 @@ static void sound(void)
     punch(n, S.npu);
     if (S.nsub) rat_start(S.nsub, step_ticks()); /* preview keeps repeating */
 }
-static void quiet(void) { punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
+static void quiet(void) { S.queued = S.hit = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
 static void aud_off(void)
 {
     if (!S.aud) return;
@@ -726,7 +748,7 @@ static void set_cut(int v) /* a held note only moves the filter */
 static void set_lfo(u32 rate)
 {
     if (rate) { if (!S.open && !S.nidx) return; S.nlfo = (S.nlfo + 1u) & 3u; }
-    else S.lfo = (u8)((S.lfo & 3u) | ((S.lfo & 12u) >= 8u ? 0 : (S.lfo & 12u) + 4u));
+    else S.lfo = (S.lfo & 8u) ? S.lfo & 3u : S.lfo + 4u;
     DIRTY = 1;
     if (!S.lshow) S.lshow = 1;
     edited();
@@ -815,9 +837,8 @@ static int down(u32 id)
         u8 semi = (u8)(id - 4u);
         if (fn) { set_cut(semi + 1); return 1; }
         if (held(K_UP)) { /* UP (0 / triplet) + key: subdivision */
-            u8 ix = sub_key[semi];
             S.oct_key = 0;
-            if (ix != 0xffu) { S.nsub = ix; edited(); }
+            if (semi != 1u) { S.nsub = (u8)sub_key(semi); edited(); }
             return 1;
         }
         if (held(K_DOWN)) { /* DOWN + key: effect */
@@ -881,9 +902,9 @@ static void leds(void)
     u32 w = LEDS & ~(0x7ffc00u | 0x368u);
     int fn = held(K_FN);
     if (S.open || S.nidx) { /* FUNCTION / UP held: show the chosen cutoff / subdivision key */
-        if (fn) { if (S.val && !S.lshow) w |= 0x400000u >> (S.val - 1u); if (S.nmode) w |= S.nmode == 1 ? 0x20u : S.nmode == 2 ? 0x100u : 0x200u; }
+        if (fn) { if (S.val && !S.lshow) w |= 0x400000u >> (S.val - 1u); w |= (0x20100200u >> (8u * S.nmode) & 0xffu) << 4; }
         else if (held(K_DOWN)) w |= 0x400000u >> S.nfx;
-        else if (held(K_UP)) { for (u32 i = 0; i < 13; i++) if (sub_key[i] == S.nsub) w |= 0x400000u >> i; }
+        else if (held(K_UP)) w |= 0x400000u >> (S.nsub ? S.nsub + 1u : 0);
         else if (S.open) w |= 0x400000u >> S.semi;
     }
     if (S.lshow && fn) { /* LFO: rate on C D E F, depth on G A B */
@@ -904,7 +925,8 @@ static void leds(void)
 static int live_down(u32 id, int lv)
 {
     if (id - 4u < 13u) {
-        if (lv == 2 && id == 5) lfo_in(1);
+        if (lv == 1 && id == 5 && held(K_UP)) lfo_in(1);
+        else if (lv == 2 && (BLACK_KEYS >> (id - 4u) & 1u)) { if (PLAYING) S.queued = (u8)id; }
         else if (lv) fx_in(id, lv == 2);
         else if (S.pin) S.pin = level(S.pin, id - 4u);
         else return 0;
@@ -960,7 +982,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         }
     }
     if (lv) {
-        u32 k = lv == 1 ? S.pkd : S.pku;
+        u32 k = lv == 1 ? S.pkd : S.queued ? S.queued : S.hit ? S.hit : S.pku;
         LEDS = (LEDS & ~0x7ffc00u) | (k ? 0x400000u >> (k - 4u) : 0);
     }
     if (S.in) {

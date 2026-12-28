@@ -6,7 +6,7 @@ const dn=(k,t=25)=>{b.setKey(k,1);fine(t)},up=(k,t=25)=>{b.setKey(k,0);fine(t)},
 const P=()=>b.timers[0x40000000],cv=()=>P().chcv[0]/(P().car+1)*16800,T=()=>b.timers[0x40002000],step=()=>(T().psc+1)*(T().car+1)*6/168000;
 const CV=k=>6120+255*(k-24); // 255 per halve toon
 const rec=ms=>{const r=[];for(let i=0;i<ms;i++){fine(1);r.push(cv())}return r},mm=r=>[Math.min(...r),Math.max(...r)].map(x=>Math.round(x));
-const vib=()=>[...b.e.mem_read(0x20001a66,2)].reduce((a,x,i)=>a|x<<8*i,0);
+const vib=()=>[...b.e.mem_read(0x20001ab6,2)].reduce((a,x,i)=>a|x<<8*i,0);
 const quiet=()=>fine(200);
 tap(2);dn(8);const base=cv();fine(60);ok(cv()==base,'zonder vibrato staat de toonhoogte stil '+base);both();
 const d=step(),r=rec(Math.round(4*d)),[lo,hi]=mm(r);ok(Math.abs(hi-base-128)<8&&Math.abs(base-lo-128)<8,`kwarttoon omhoog en omlaag: ${lo-base} ${hi-base}`);
@@ -27,5 +27,5 @@ dn(17);for(let i=0;i<14;i++){b.setKey(8,1);fine(31);b.setKey(8,0);fine(40)}up(17
 dn(17);b.setKey(8,1);fine(400);b.setKey(8,0);b.setKey(17,0);
 dn(1,110);up(1,80);ok(P().car==16799&&(cv()-6120)%255==0,'na stop op een zuivere toon '+cv());ok(''+b.pat()==pat,'patroon ongewijzigd');
 // opslag van een oudere versie: rest blijft geldig, vibrato leeg
-b.tap(6);b.ms(60);b.eeprom[0x2816]=b.eeprom[0x2817]=b.eeprom[0x2818]=0xff;b.tap(4);b.ms(60);ok(vib()==0&&[...b.e.mem_read(0x20001a58,8)].some(x=>x),'oud patroon: effecten blijven, geen vibrato');
+b.tap(6);b.ms(60);b.eeprom[0x2816]=b.eeprom[0x2817]=b.eeprom[0x2818]=0xff;b.tap(4);b.ms(60);ok(vib()==0&&[...b.e.mem_read(0x20001aa8,8)].some(x=>x),'oud patroon: effecten blijven, geen vibrato');
 finish(b);

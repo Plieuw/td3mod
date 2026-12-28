@@ -3,7 +3,7 @@ import {boot,midi,hang,ok,finish} from './bord.mjs';
 const b=await boot();
 // fijne stappen: de emulator telt anders tikken van de 100 us-klok niet mee
 b.ms=b.fine;
-const sub=()=>[...b.e.mem_read(0x20001a50,8)].flatMap(x=>[x&15,x>>4]), gate=()=>(b.gpio[1].octl>>>5)&1;
+const sub=()=>[...b.e.mem_read(0x20001aa0,8)].flatMap(x=>[x&15,x>>4]), gate=()=>(b.gpio[1].octl>>>5)&1;
 // gate op 100 us volgen via schrijfacties
 let edges=[]; const gw=b.gpioChanged.bind(b); let lg=gate(); b.gpioChanged=i=>{gw(i);const g=gate();if(g!=lg){edges.push([b.insnTotal,g]);lg=g}};
 midi(b); b.tap(2); b.dn(4); b.dn(18); b.setKey(18,0);
