@@ -17,7 +17,7 @@ dn(9);b.setKey(17,1);b.setKey(18,1);fine(30);b.setKey(17,0);b.setKey(18,0);fine(
 dn(4);tap(18);up(4);quiet();ok(b.pat()[3]==36&&vib()==3,'UP alleen blijft octaaf');
 dn(6);both();both();up(6);quiet();ok(vib()==3,'nog eens = uit');both();quiet();ok(vib()==11,'na loslaten: op de laatste noot '+vib());
 tap(20);dn(11);dn(17);tap(7);up(17);both();{const q=mm(rec(300));ok(P().car!=16799&&q[1]-q[0]>200&&Math.abs((q[0]+q[1])/2-CV(31))<30,'samen met oscillatoreffect, midden blijft zuiver '+q)}up(11);quiet();ok(P().car==16799,'timer normaal');
-tap(2);const pat=''+b.pat();ok((b.eeprom[0x2816]|b.eeprom[0x2817]<<8)==vib()&&b.eeprom[0x2818]==(0x5a^b.eeprom[0x2816]^b.eeprom[0x2817])&&b.eeprom[0x2815]==(0x5a^[...b.eeprom.slice(0x2800,0x2815)].reduce((a,x)=>a^x,0)),'in de EEPROM met eigen controle');
+tap(2);const pat=''+b.pat();ok((b.eeprom[0x2816]|b.eeprom[0x2817]<<8)==vib()&&(b.eeprom[0x2814]&0xf0)==(()=>{const x=[...b.eeprom.slice(0x2816,0x2820)].reduce((a,x)=>a^x,0x5a);return((x^x<<4)|0x80)&0xf0})()&&b.eeprom[0x2815]==(0x5a^[...b.eeprom.slice(0x2800,0x2815)].reduce((a,x)=>a^x,0)),'in de EEPROM met eigen controle');
 const want=vib();tap(6);fine(60);ok(vib()==0,'ander patroon zonder');tap(4);fine(60);ok(vib()==want,'terug geladen '+vib());
 // afspelen: E v, F v, C hoog, D v, rust, G v + osc
 midi(b);dn(1,110);b.setKey(1,0);const seen={};const len=b.pat()[0x32];let ls=-1,k=0;for(let i=0;i<1700;i++){fine(1);const s=(b.u32(0x20000420)+len-1)%len;if(s!=ls){ls=s;k=0}if(++k>3&&k<d-3)(seen[s]??=[]).push(cv())}
