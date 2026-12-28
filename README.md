@@ -52,7 +52,7 @@ Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume
 
 Het zijn alleen octaven en kwinten, zodat het in majeur en mineur past. In patronen van een vorige versie wordt 5× nu 6×; 8× blijft 8×, maar zit nu onder B.
 
-In het laatste achtste van de noot gaat de gate dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
+Gewone subdivisions (2, 3, 4, 8 en 12) hebben nu een gate van 25% van elke herhaling, in plaats van 50%; de laatste gate bij slide blijft open. Onverdeelde noten zijn ongewijzigd. Bij ringmodulatie blijft de oscillator op 50% duty en gaat de gate in het laatste achtste van de noot dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
 
 Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in ongebruikte delen van de EEPROM (0x2800 en 0x3200), los van het patroon. SynthTribe bewaart ze niet.
 
@@ -99,15 +99,27 @@ Heb je in PITCH MODE nog niets ingevoerd, dan laat DOWN + toets het effect allee
 
 Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO, klokeffecten en ringmodulatie niet.
 
-## Punch-in FX
+## Punch-in FX — performance branch
 
-Buiten PITCH MODE werken dezelfde effecten live, zolang je de toets vasthoudt:
+Buiten PITCH MODE:
 
-- DOWN + toets: filter- of oscillatoreffect.
-- UP + toets: subdivision of ringmodulatie.
-- UP + C#: LFO van 1 maat op elke noot. De golf loopt gelijk met die van het patroon.
+- DOWN + toets: filter- of oscillatoreffect zolang de toets vast is (ook de zwarte toetsen).
+- UP + witte toets: momentane subdivision of ringmodulatie. C = tijdelijk geen subdivision; D/E/F = 2/4/8; G/A/B/hoge C = ring 2/4/8/12.
+- DOWN + UP + C#: de doorlopende live-LFO van 1 maat, zolang C# vast is (vroeger alleen UP + C#).
 
-Een effect start meteen, ook midden in een noot, en stopt bij loslaten. DOWN of UP zelf hoeft niet ingedrukt te blijven, dus je kunt van elk een effect tegelijk vasthouden. Subdivisions lopen gelijk met de step en rusten blijven stil. Het effect gaat zolang voor op dat van de noot zelf; lage C zet het effect van de noot dus tijdelijk uit. Het patroon verandert niet.
+Start en loslaten van een witte toets werken direct op het lopende step-raster. Je kunt een DOWN-effect en een witte UP-toets tegelijk vasthouden. De UP- of DOWN-knop hoeft niet ingedrukt te blijven.
+
+### UP + zwarte toets: eenmalige, gekwantiseerde punch
+
+| Toets | One-shot | Werking |
+|---|---|---|
+| C# | Filter Snap | Filter 4 ms maximaal open; de witte subdivision blijft actief |
+| D# | Triplet | Drie staccato aanslagen gelijkmatig verdeeld |
+| F# | Burst | Zes aanslagen op 12 slots: 0, 4, 7, 9, 10, 11 (steeds dichter op elkaar) |
+| G# | Harmonic Punch | Ringmodulatie 3× de noot + filtersnap |
+| A# | Acid Dive | Ringmodulatie 6× de noot + start een octaaf hoger, val via de slidecondensator, met filtersnap |
+
+Druk eenmaal; loslaten annuleert niets en vasthouden herhaalt het effect niet. De laatste ingedrukte zwarte toets wacht op de eerstvolgende **nieuwe noot**; een rust of tie blijft ongemoeid. De hit geldt maximaal één step. Daarna keert een nog vastgehouden witte toets terug, anders de opgeslagen subdivision. C# legt alleen een punch bovenop de witte FX. STOP wist een lopende en wachtende hit. Een zwarte toets verandert nooit het opgeslagen patroon of de EEPROM; in PITCH MODE behouden alle toetsen hun bestaande opgeslagen betekenis. De live ring/filtersnap/pitchval hangen af van de analoge schakeling; hardwaretest blijft nodig.
 
 ## Cutoff naar andere synths
 
@@ -165,6 +177,7 @@ node tests/punch.mjs
 node tests/punchmix.mjs
 node tests/lfo.mjs
 node tests/lfolive.mjs
+node tests/oneshot.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 

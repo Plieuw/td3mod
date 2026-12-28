@@ -18,8 +18,42 @@ def decode(u):
             out+=bytes(((d[i]>>2&15)<<4)|(d[i+1]>>2&15) for i in range(0,len(d),2))
     return bytes(out)
 orig=decode(open(sys.argv[1],'rb').read())
-subprocess.check_call(['arm-none-eabi-gcc',*'-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -Wl,-e,hk_dispatch'.split(),'-T',str(H/'pq.ld'),str(H/'pq137.c'),str(H/'stock.S'),'-o',str(O/'pq.elf')])
-subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
+# Choose the smallest successful linked candidate, without moving the stock
+# flash boundary. All candidates use the same source, CPU and ABI. Keep the
+# original flags as a reference and print the exact winning configuration.
+base='-mcpu=cortex-m4 -mthumb -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch'.split()
+stock_opts='-fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts'.split()
+hooks = __import__('re').findall(r'^void (hk_\w+)\(', (H/'pq137.c').read_text(), __import__('re').M)
+keep = ['-Wl,-u,'+name for name in hooks+['cc_cfg']]
+candidates = [
+    ['-Os',*stock_opts], ['-Oz',*stock_opts],
+    ['-Oz'], ['-Os'],
+    ['-Oz','-fno-inline-functions-called-once'],
+    ['-Oz',*stock_opts,'-fno-inline-functions-called-once'],
+    ['-Oz','-fno-inline-small-functions','-fno-inline-functions-called-once'],
+    ['-Oz','-flto',*keep],
+    ['-Oz','-flto','-fno-inline-functions-called-once',*keep],
+]
+best=None
+for opts in candidates:
+    elf=O/'pq.try.elf'; raw=O/'pq.try.bin'
+    result=subprocess.run(['arm-none-eabi-gcc',*base,*opts,'-T',str(H/'pq.ld'),str(H/'pq137.c'),str(H/'stock.S'),'-o',str(elf)],capture_output=True,text=True)
+    label=' '.join(opts)
+    if result.returncode:
+        print('candidate rejected:',label,result.stderr.strip()[-600:]); continue
+    subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(elf),str(raw)])
+    symbols={line.split()[-1] for line in subprocess.check_output(['arm-none-eabi-nm',str(elf)],text=True).splitlines() if line.split()}
+    if not set(hooks+['cc_cfg']).issubset(symbols):
+        print('candidate rejected: missing patch symbols',label); continue
+    size=(raw.stat().st_size+3)&~3
+    # Match the strict linker boundary also after image alignment.
+    if 0x0800DAC4+size >= 0x0800FC00:
+        print('candidate rejected: alignment exceeds flash',size,label); continue
+    print('candidate bytes:',size,label)
+    if best is None or size<best[0]:
+        best=(size,label); (O/'pq.elf').write_bytes(elf.read_bytes()); (O/'pq.bin').write_bytes(raw.read_bytes())
+if best is None: sys.exit('No candidate fits the existing flash limit (0x0800FC00)')
+print('selected:',best[0],'bytes;',best[1])
 sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',str(O/'pq.elf')],text=True).splitlines()}
 img=bytearray(orig); assert len(img)==45764 and hashlib.sha256(img).hexdigest().startswith('c9c90f71')
 patches=[]

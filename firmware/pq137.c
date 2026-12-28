@@ -106,6 +106,7 @@ struct st {
     volatile u8 pt;
     u16 ppw, ppc;
     volatile u32 fp; /* 100 us, runs on: phase of the LFO while not playing */
+    volatile u8 queued, hit; /* live black key: latest pending / current one-step hit; never stored */
 };
 _Static_assert(offsetof(struct st, cut) == 32, "cut must stay at 0x20001a40");
 _Static_assert(offsetof(struct st, clipext) - offsetof(struct st, sub) == ALL_LEN, "EEPROM record size");
@@ -300,11 +301,12 @@ static u32 rat_start(u8 ix, u32 dur)
 {
     u32 n = ix < RING ? sub_n[ix] : 4u; /* ring: only the step position, in eighths */
     S.rn = 0; /* off while changing: the 100 us interrupt preempts this one */
+    u32 old = S.ssub;
     S.ssub = ix;
     S.moff = S.mon = 0;
     S.racc = 0; S.redge = 0; S.grace = 100;
-    S.rdur = (u16)(dur < 2u * n ? 2u * n : dur > 60000u ? 60000u : dur);
-    if (ix < RING || !S.rg) ring(ix); /* a tied step runs on without a new phase */
+    S.rdur = (u16)(dur < 4u * n ? 4u * n : dur > 60000u ? 60000u : dur);
+    if (ix < RING || !S.rg || old != ix) ring(ix); /* a tied step runs on without a new phase */
     S.rn = n > 1 ? (u8)n : 0;
     return n;
 }
@@ -385,14 +387,20 @@ static void mv_tick(void) /* main loop, about every ms; runs masked */
     if (S.ci > CC_MAX) { S.ci = 0; S.cc_last = S.cv; }
 }
 
+/* In the 12-slot burst, fire at 0, 4, 7, 9, 10, 11: intervals 4/3/2/1/1.
+ * Ordinary ratchets retain every slot. The first attack is made by stock. */
+static int pulse(u32 e) { return S.hit != 10u || ((0xe91u >> (e >> 1)) & 1u); }
 static void rat_tick(void)
 {
     u32 n = S.rn;
     if (!n) return;
     if (S.grace) S.grace--;
     if (!PLAYING && !S.aud && !S.grace) { S.rn = 0; ring_end(); return; }
-    if ((S.racc += 2u * n) < S.rdur) return;
-    S.racc -= S.rdur;
+    /* In phase units of 1/4 of a repeat: 1 high, 3 low. Ring keeps its
+     * original eight equal timing slots and the hardware oscillator's 50% duty. */
+    u32 d = S.rdur * (S.ssub >= RING ? 2u : S.redge & 1u ? 3u : 1u);
+    if ((S.racc += 4u * n) < d) return;
+    S.racc -= d;
     u32 e = S.redge + 1u;
     if (e >= 2u * n) {
         if (!S.aud && !S.rg) { S.rn = 0; return; }
@@ -401,11 +409,11 @@ static void rat_tick(void)
     S.redge = (u8)e;
     if (S.ssub >= RING) { /* silent for the last eighth unless sliding or tied */
         if (e == 7 && !S.aud && !SEQ_SLIDE && st_step_kind(SEQ_STEP) != 1) { S.rn = 0; ring_end(); }
-    } else if (e & 1u) {
-        if (e == 2u * n - 1u && SEQ_SLIDE && !S.aud) return;
-        gate_off(); S.moff = 1;
-    } else {
-        gate_on(); S.mon = 1;
+    } else if (pulse(e)) {
+        if (e & 1u) {
+            if (e == 2u * n - 1u && SEQ_SLIDE && !S.aud) return;
+            gate_off(); S.moff = 1;
+        } else { gate_on(); S.mon = 1; }
     }
 }
 void hk_fast(void) /* TIMER14, 100 us, highest priority: no MIDI from here */
@@ -455,7 +463,13 @@ void hk_half(void) /* replaces 0x08007ca4: half-step gate and note off */
     }
     st_trig_tail();
 }
-static u8 sub_of(u32 n) { return S.psub ? S.psub - 1u : subix(S.sub, n); }
+static u8 sub_of(u32 n)
+{
+    /* C# leaves the held white/own subdivision alone; the other hits override
+     * it for one step. The white key remains independently held underneath. */
+    if (S.hit >= 7u) return sub_key[S.hit - 4u];
+    return S.psub ? S.psub - 1u : subix(S.sub, n);
+}
 static u32 fx_of(u32 n) { return S.live ? S.live - 1u : stored_fx(n); }
 void hk_step_end(void) /* end of every step, before the step counter moves on */
 {
@@ -463,17 +477,19 @@ void hk_step_end(void) /* end of every step, before the step counter moves on */
     S.meas = S.since; S.since = 0; S.mlast = 0;
     S.lstep = S.lstep >= 191u ? 0 : S.lstep + 1u; /* whole number of LFO periods */
     if (k == 0) { /* rest: a pending note off still goes out */
-        S.rn = 0; ring_end(); S.con = 0; S.ssub = 0;
+        S.rn = 0; ring_end(); S.con = 0; S.ssub = S.hit = 0;
         if (S.mk) { S.mk = 0; S.mfrom = S.mto; }
     } else if (k == 2) {
         S.con = 1;
         rat_start(sub_of(S.cn), step_ticks());
     } else if (S.mpos < 15u) { /* tied step: keep repeating */
         S.mpos++;
-        if (S.ssub) {
-            rat_start(S.ssub, step_ticks());
+        u32 ix = S.ssub;
+        if (S.hit) { S.hit = 0; ix = sub_of(S.cn); }
+        if (S.ssub || ix) {
+            rat_start((u8)ix, step_ticks());
             if (!S.rg) gate_on();
-            S.mon = S.ssub < RING;
+            S.mon = ix < RING && (ix || !NOTE_ON);
         }
     }
     st_trig_tail();
@@ -525,12 +541,15 @@ static void sub_now(void) /* falls in with the running step, as if it had starte
     int hold = SEQ_SLIDE || st_step_kind(SEQ_STEP) == 1, on;
     rat_stop();
     u32 n = rat_start((u8)ix, d);
+    d = S.rdur;
     if (p >= d) p = d - 1u;
-    u32 e = p * 2u * n / d;
-    S.racc = p * 2u * n % d;
+    u32 phase = p * 4u * n, q = phase / d, e;
+    if (!ix || ix >= RING) { e = q >> 1; q = e * 2u; }
+    else { e = (q >> 2) * 2u + ((q & 3u) != 0); q = (e >> 1) * 4u + (e & 1u); }
+    S.racc = phase - q * d;
     S.redge = (u8)e;
     if (ix >= RING) on = e < 7u || hold;
-    else on = !(e & 1u) || (e == 2u * n - 1u && hold);
+    else on = pulse(e) && (!(e & 1u) || (e == 2u * n - 1u && hold));
     if (on) {
         gate_on();
         S.mon = !NOTE_ON;
@@ -540,7 +559,7 @@ static void sub_now(void) /* falls in with the running step, as if it had starte
         S.moff = NOTE_ON != 0;
     }
 }
-static void lfo_in(u8 on) /* UP + C#: LFO of 1 bar on every note */
+static void lfo_in(u8 on) /* DOWN + UP + C#: LFO of 1 bar on every note */
 {
     u32 o = mask_seq();
     S.llfo = on;
@@ -552,13 +571,14 @@ static void fx_in(u32 id, int up) /* id 0 = released */
 {
     u32 o = mask_seq(), v = id - 4u;
     if (up) {
-        if (!id || sub_key[v] != 0xffu) { S.pku = (u8)id; S.psub = id ? sub_key[v] + 1u : 0; sub_now(); }
+        if (!id || sub_key[v] != 0xffu) { S.pku = (u8)id; S.psub = id ? sub_key[v] + 1u : 0; if (S.hit < 7u) sub_now(); }
     } else { S.pkd = (u8)id; S.live = id ? (u8)(v + 1u) : 0; fx_now(); }
     unmask(o);
 }
 static void play(u32 note, u32 n, u32 ls)
 {
     punch_wait();
+    S.rn = 0; /* the previous step must not fire into the new hit */
     if (S.rg) ring(0); /* slide out of a ring: stock sets the gate right after this */
     S.cur = (u8)note; S.cn = (u8)n;
     S.vb = (u8)bits(S.vib, n, 1);
@@ -568,7 +588,11 @@ static void play(u32 note, u32 n, u32 ls)
     st_set_note(note);
     fx_set(note, fx_of(n));
     cutoff(S.pon, S.pv);
-    punch(note, S.pin ? S.pin : bits(S.pu, n, 4));
+    S.hit = S.queued; S.queued = 0;
+    u32 p = S.pin ? S.pin : bits(S.pu, n, 4);
+    if (S.hit == 5u || S.hit == 12u) p |= 1u; /* filter snap / harmonic punch */
+    if (S.hit == 14u) p = (p & 3u) | 5u;    /* octave dive with filter snap */
+    punch(note, p);
 }
 void hk_step_note(u32 note) { play(note, SEQ_NOTE, S.lstep + 1u); } /* step player; the step counts from hk_step_end */
 void hk_first_note(u32 note) { S.lstep = 0; S.fp = 0; play(note, 0, 0); }     /* START */
@@ -657,7 +681,7 @@ static void sound(void)
     punch(n, S.npu);
     if (S.nsub) rat_start(S.nsub, step_ticks()); /* preview keeps repeating */
 }
-static void quiet(void) { punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
+static void quiet(void) { S.queued = S.hit = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
 static void aud_off(void)
 {
     if (!S.aud) return;
@@ -904,7 +928,8 @@ static void leds(void)
 static int live_down(u32 id, int lv)
 {
     if (id - 4u < 13u) {
-        if (lv == 2 && id == 5) lfo_in(1);
+        if (lv == 1 && id == 5 && held(K_UP)) lfo_in(1);
+        else if (lv == 2 && (FX_PITCH >> (id - 4u) & 1u)) { if (PLAYING) S.queued = (u8)id; }
         else if (lv) fx_in(id, lv == 2);
         else if (S.pin) S.pin = level(S.pin, id - 4u);
         else return 0;
@@ -960,7 +985,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         }
     }
     if (lv) {
-        u32 k = lv == 1 ? S.pkd : S.pku;
+        u32 k = lv == 1 ? S.pkd : S.queued ? S.queued : S.hit ? S.hit : S.pku;
         LEDS = (LEDS & ~0x7ffc00u) | (k ? 0x400000u >> (k - 4u) : 0);
     }
     if (S.in) {
