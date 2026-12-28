@@ -6,28 +6,49 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define M8(a)  (*(volatile u8 *)(a))
 #define M16(a) (*(volatile u16 *)(a))
 #define M32(a) (*(v32 *)(a))
-#define FN(a, ret, ...) ((ret (*)(__VA_ARGS__))((a) | 1u))
 /* stock functions */
-#define st_dispatch   FN(0x08004fd8u, void, void)
-#define st_ee_raw     FN(0x08004994u, void, u32, u32, const u8 *, u32)
-#define st_delay      FN(0x080034d8u, void, u32)
-#define st_ee_read    FN(0x08003ae8u, void, u32, u8 *, u32)
-#define st_set_note   FN(0x0800767cu, void, u32)
-#define st_gate_on    FN(0x0800427cu, void, u32)
-#define st_all_off    FN(0x080041a8u, void, void)
-#define st_note_on    FN(0x08007e04u, void, u32, u32)
-#define st_note_off   FN(0x08007d90u, void, u32)
-#define st_rand       FN(0x080076fcu, void, void)
-#define st_copy       FN(0x08003060u, void, void)
-#define st_usb_tx     FN(0x080099c0u, void, const u32 *, u32)
-#define st_din_tx     FN(0x08009dd4u, void, const u8 *, u32)
-#define st_save       FN(0x080039fcu, void, void)
-#define st_step_kind  FN(0x08004360u, int, u32)
-#define st_trig_tail  FN(0x08006170u, void, void)
-#define st_fast       FN(0x080083dcu, void, void)
-#define st_main       FN(0x080067c0u, void, void)
-#define st_irq_on     FN(0x0800b568u, void, u32, u32, u32)
-#define st_gpio_init  FN(0x080040e4u, void, void)
+extern void st_dispatch(void);
+extern void st_ee_raw(u32, u32, const u8 *, u32);
+extern void st_delay(u32);
+extern void st_ee_read(u32, u8 *, u32);
+extern void st_set_note(u32);
+extern void st_gate_on(u32);
+extern void st_all_off(void);
+extern void st_note_on(u32, u32);
+extern void st_note_off(u32);
+extern void st_rand(void);
+extern void st_copy(void);
+extern void st_usb_tx(const u32 *, u32);
+extern void st_din_tx(const u8 *, u32);
+extern void st_save(void);
+extern int st_step_kind(u32);
+extern void st_trig_tail(void);
+extern void st_fast(void);
+extern void st_main(void);
+extern void st_irq_on(u32, u32, u32);
+extern void st_gpio_init(void);
+/* direct calls into the stock code: shorter than a call through an address table */
+#define AT(name, addr) __asm(".thumb_set " #name ", " #addr "\n .type " #name ", %function\n .global " #name);
+AT(st_dispatch, 0x08004fd9)
+AT(st_ee_raw, 0x08004995)
+AT(st_delay, 0x080034d9)
+AT(st_ee_read, 0x08003ae9)
+AT(st_set_note, 0x0800767d)
+AT(st_gate_on, 0x0800427d)
+AT(st_all_off, 0x080041a9)
+AT(st_note_on, 0x08007e05)
+AT(st_note_off, 0x08007d91)
+AT(st_rand, 0x080076fd)
+AT(st_copy, 0x08003061)
+AT(st_usb_tx, 0x080099c1)
+AT(st_din_tx, 0x08009dd5)
+AT(st_save, 0x080039fd)
+AT(st_step_kind, 0x08004361)
+AT(st_trig_tail, 0x08006171)
+AT(st_fast, 0x080083dd)
+AT(st_main, 0x080067c1)
+AT(st_irq_on, 0x0800b569)
+AT(st_gpio_init, 0x080040e5)
 /* stock state */
 #define KEY(id)   M8(0x20000b24u + (id) * 8u)
 #define UI        M8(0x20000364u)
@@ -62,7 +83,8 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 
 #define CUT_MAX 80u
 #define EXT_EE  0x2800u /* unused by stock: 64 x 32 bytes, struct ext + check */
-#define EXT_LEN 21u
+#define EXT1    21u       /* bytes under the first check */
+#define EXT_LEN 30u       /* first check and punch included; the punch check follows */
 #define RING 6u           /* subdivision index from which the gate runs at a multiple of the note (G) */
 #define SUB_MIDI_MAX 12u /* more repeats than this go out as one MIDI note */
 #define VEL_ACC 125u  /* also set in build.py: accent >= 120 for the MB33 II */
@@ -81,6 +103,8 @@ struct st {
     u8 fx[8];                 /* effect per note, index into fx_num */
     u8 md[4];                 /* movement per note, 2 bits: none, slide, open, close */
     u8 lfo;                   /* bits 0-1 rate, bits 2-3 depth */
+    u8 chk;
+    u8 pu[8];                 /* punch per note: bits 0-1 ACCENT level, bits 2-3 SLIDE level */
     u8 clipext[EXT_LEN];
     u32 own;
     u16 tm_n, pwm_base;
@@ -96,27 +120,25 @@ struct st {
     u16 pv, mlast, fsc, psc, pcv, pset;
     u32 ledsv;
     u8 held;
+    u8 npu, pin, np, pp, amark; /* punch: open step, held while playing, next, running; key without a use yet */
+    volatile u8 pt;             /* 100 us steps since the punch started, 0 = idle */
+    u16 ppw, ppc;
 };
 extern volatile struct st S; /* pq.ld: 0x20001a20, from the stock stack top up (the stack only grows down) */
 
-static u8 nib(const volatile u8 *c, u32 i)
+static u8 raw(const volatile u8 *c, u32 i)
 {
     u8 b = c[(i & 15u) >> 1];
-    b = (i & 1u) ? b >> 4 : b & 15u;
-    return b > 13u ? 0 : b;
+    return (i & 1u) ? b >> 4 : b & 15u;
 }
+static u8 nib(const volatile u8 *c, u32 i) { u8 b = raw(c, i); return b > 13u ? 0 : b; }
 static void zero(volatile u8 *p, u32 n) { while (n--) *p++ = 0; }
 static void copy(volatile u8 *d, const volatile u8 *s, u32 n) { while (n--) *d++ = *s++; }
 
 static const u8 sub_n[11] = { 1, 2, 3, 4, 8, 12, 16, 16, 16, 16, 16 }; /* from RING on: see ring_x */
 /* C..C': straight on the white keys, triplets on the black ones, 0xff = no function */
 static const u8 sub_key[13] = { 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 0xff, 9, 10 };
-static u8 subix(const volatile u8 *c, u32 i)
-{
-    u8 b = c[(i & 15u) >> 1];
-    b = (i & 1u) ? b >> 4 : b & 15u;
-    return b > 10u ? 0 : b;
-}
+static u8 subix(const volatile u8 *c, u32 i) { u8 b = raw(c, i); return b > 10u ? 0 : b; }
 static void put_nib(volatile u8 *c, u32 n, u8 v)
 {
     c += (n & 15u) >> 1;
@@ -199,6 +221,44 @@ static void fx_set(u32 n, u32 ix) /* after st_set_note, before cutoff() */
         M32(0x40012c14u) = 1;
     }
     S.fxix = (u8)ix;
+}
+
+/* ---- punch: the first 4 to 12 ms of a note.
+ * ACCENT level, bit 0: filter fully open for 4 ms; bit 1: accent on and the gate pulsing
+ * for 12 ms, which pumps the accent capacitor. SLIDE level: start 1 or 2 octaves higher
+ * (1, 2) or an octave lower (3), then fall to the note through the slide capacitor. */
+#define P_CV 40u
+#define P_END 120u
+static void punch_wait(void) { while (S.pt && S.pt <= P_CV) ; } /* until filter and pitch are back */
+static void punch(u32 n)
+{
+    u32 p = S.np & 15u, b = p >> 2;
+    if (!IS_MO || !p) return;
+    S.pp = (u8)p; S.ppw = (u16)PWM; S.ppc = (u16)PCV;
+    if (b) {
+        n += b == 3 ? -12u : 12u * b;
+        n = n < 12u ? 12u : n > 48u ? 48u : n;
+        M32(0x48000028u) = 8; /* slide capacitor off: jump */
+        n = ((volatile u16 *)0x20000c7cu)[n - 12u];
+        PCV = S.psc ? n * S.psc / 0x41a0u : n;
+    }
+    S.pt = 1;
+}
+static void punch_tick(void) /* 100 us */
+{
+    u32 t = S.pt, a = S.pp & 3u, g = t % 20u;
+    if (!t) return;
+    if ((a & 1u) && t <= P_CV) PWM = t == P_CV ? S.ppw : S.fsc ? S.fsc : 0x1a3fu;
+    if (t == P_CV && S.pp > 3u) { M32(0x48000018u) = 8; PCV = S.ppc; }
+    if (a > 1u) {
+        GPIOB_BC = 8;
+        if (!S.rn && (PLAYING || S.aud)) {
+            if (g == 10u) GPIOB_BC = 0x20;
+            if (!g && !GATE_MUTE) GPIOB_BOP = 0x20;
+        }
+    }
+    if (t == P_END) { if (a > 1u && S.rvel != VEL_ACC) GPIOB_BOP = 8; t = (u32)-1; }
+    S.pt = (u8)(t + 1u);
 }
 
 /* Cutoff over MIDI. [0] = value of a step without cutoff, then up to 8 controllers,
@@ -300,7 +360,7 @@ static int usb_ok(void) { return USB_FREE || M8(M32(0x20000574u) + 0xdu) != 3; }
 static void mv_tick(void) /* main loop, about every ms; runs masked */
 {
     u32 d, p = S.since, ls = S.lstep;
-    if (S.psc && PCV != S.pset) { /* pitch bend moved the oscillator */
+    if (S.psc && !S.pt && PCV != S.pset) { /* pitch bend moved the oscillator */
         S.pcv = (u16)PCV; PCV = S.pset = (u16)(S.pcv * S.psc / 0x41a0u);
     }
     if (!S.mk && !(S.lfo & 3u)) return;
@@ -330,6 +390,7 @@ static void mv_tick(void) /* main loop, about every ms; runs masked */
 void hk_fast(void) /* TIMER14, 100 us, highest priority: no MIDI from here */
 {
     if (S.since < 60000u) S.since++;
+    punch_tick();
     u32 n = S.rn;
     if (n) {
         if (S.grace) S.grace--;
@@ -454,6 +515,7 @@ static u32 fx_of(u32 n) { return S.live ? S.live : nib(S.fx, n); }
 static void play(u32 note, u32 n, u32 ls)
 {
     beat();
+    punch_wait();
     if (S.rg) ring(0); /* slide out of a ring: stock sets the gate right after this */
     S.cur = (u8)note;
     mv_step(n);
@@ -461,17 +523,20 @@ static void play(u32 note, u32 n, u32 ls)
     st_set_note(note);
     fx_set(note, fx_of(n));
     cutoff(S.pon, S.pv);
+    S.np = S.pin ? S.pin : raw(S.pu, n);
+    punch(note);
 }
 void hk_step_note(u32 note) { play(note, SEQ_NOTE, S.lstep + 1u); } /* step player; the step counts from hk_step_end */
 void hk_first_note(u32 note) { S.lstep = 0; play(note, 0, 0); }     /* START */
-static u8 check(const u8 *e) { u8 x = 0x5a; for (u32 i = 0; i < EXT_LEN; i++) x ^= e[i]; return x; }
+static u8 check(const u8 *e, u32 n) { u8 x = 0x5a; while (n--) x ^= *e++; return x; }
 void hk_load(u32 addr, u8 *dst, u32 len) /* working pattern reload */
 {
     st_ee_read(addr, dst, len);
     st_ee_read(addr + 0x38u, (u8 *)S.cut, 8);
     u8 e[EXT_LEN + 1u];
     st_ee_read(EXT_EE + (addr >> 1), e, EXT_LEN + 1u);
-    if (check(e) != e[EXT_LEN]) zero(e, EXT_LEN);
+    if (check(e, EXT1) != e[EXT1]) zero(e, EXT1);
+    if (check(e + EXT1 + 1u, 8) != e[EXT_LEN]) zero(e + EXT1 + 1u, 8); /* also older versions */
     copy(S.sub, e, EXT_LEN);
 }
 static void wipe(void) { zero(S.cut, 8); zero(S.sub, EXT_LEN); }
@@ -490,7 +555,8 @@ void hk_ee_write(u32 addr, const u8 *src, u32 len) /* replaces 0x08003b06 */
         copy(S.cut, S.clip, 8); copy(S.sub, S.clipext, EXT_LEN);
         copy(tail, S.clip, 8); copy(e, S.clipext, EXT_LEN);
     }
-    e[EXT_LEN] = check(e);
+    e[EXT1] = check(e, EXT1);
+    e[EXT_LEN] = check(e + EXT1 + 1u, 8);
     st_ee_raw(0xa0, addr + 0x38u, tail, 8);
     st_delay(5);
     st_ee_raw(0xa0, EXT_EE + (addr >> 1), e, EXT_LEN + 1u);
@@ -521,6 +587,7 @@ static void prev_cut(u8 val, u8 mode) /* preview: a slide has no next note yet a
 }
 static void sound(u32 n, u32 acc, u8 val, u8 sub, u8 mode, u8 fx)
 {
+    punch_wait();
     rat_stop();
     if (S.aud) { st_note_off(S.midi); if (sub) GPIOB_BC = 0x20; }
     st_set_note(n);
@@ -530,41 +597,31 @@ static void sound(u32 n, u32 acc, u8 val, u8 sub, u8 mode, u8 fx)
     S.midi = (u8)(n + 12u);
     S.ssub = sub; S.since = 0; S.cur = (u8)n;
     prev_cut(val, mode);
-    st_note_on(n, acc ? VEL_ACC : VEL_NORM);
-    S.rnote = S.midi; S.rvel = acc ? VEL_ACC : VEL_NORM;
+    S.rvel = acc ? VEL_ACC : VEL_NORM;
+    st_note_on(n, S.rvel);
+    S.rnote = S.midi;
     S.aud = 1;
+    punch(n);
     if (sub) rat_start(sub, step_ticks()); /* preview keeps repeating */
 }
-static void aud_on(void) { sound(note(), S.acc, S.val, S.nsub, S.nmode, S.nfx); }
+static void aud_on(void) { S.np = S.npu; sound(note(), S.acc, S.val, S.nsub, S.nmode, S.nfx); }
 static void aud_last(void)
 {
     if (S.fresh || !S.nidx) return;
     u32 n = S.nidx - 1u;
+    S.np = raw(S.pu, n);
     sound(PAT[1 + n] & 0x7fu, PAT[0x11 + n], nib(S.cut, n), subix(S.sub, n), two(S.md, n), nib(S.fx, n));
 }
 static void quiet(void) { fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
 static void aud_off(void)
 {
     if (!S.aud) return;
+    punch_wait();
     rat_stop();
     S.aud = 0;
     st_all_off();
     st_note_off(S.midi);
     quiet();
-}
-/* FUNCTION + key with no note held: cutoff of the last entered note, audible while held */
-static void last_cut(u8 v, int d)
-{
-    if (S.fresh || !S.nidx) return;
-    u32 n = S.nidx - 1u, p = PAT[1 + n] & 0x7fu;
-    if (d) {
-        u32 c = nib(S.cut, n);
-        int k = c ? (int)c + d : (int)(p % 12u) + 1;
-        v = (u8)(k < 1 ? 1 : k > 13 ? 13 : k);
-    }
-    put_nib(S.cut, n, v);
-    DIRTY = 1;
-    aud_last();
 }
 static void last_nib(volatile u8 *a, u8 ix)
 {
@@ -572,6 +629,12 @@ static void last_nib(volatile u8 *a, u8 ix)
     put_nib(a, S.nidx - 1u, ix);
     DIRTY = 1;
     aud_last();
+}
+/* FUNCTION + DOWN / UP with no note held: cutoff of the last entered note one up or down */
+static u8 nudge(u32 c, int d, u32 semi)
+{
+    int k = c ? (int)c + d : (int)semi + 1;
+    return (u8)(k < 1 ? 1 : k > 13 ? 13 : k);
 }
 /* FUNCTION + ACCENT / TIME: LFO of the whole pattern, also without entering notes */
 static void set_lfo(u32 rate)
@@ -614,6 +677,7 @@ static void commit(void)
     put_nib(S.cut, n, S.val);
     put_nib(S.sub, n, S.nsub);
     put_nib(S.fx, n, S.nfx);
+    put_nib(S.pu, n, S.npu);
     put_two(S.md, n, S.nmode);
     S.nidx++;
     step(2);
@@ -645,6 +709,14 @@ static void leave(void)
     st_save();                /* now, instead of up to a second later */
 }
 
+/* punch p with the level of the held button changed: C off, D, E, F and up */
+static u8 level(u32 p, u32 semi)
+{
+    semi = (semi + 1u) >> 1;
+    if (semi > 3u) semi = 3;
+    S.amark = 0;
+    return (u8)(held(K_ACC) ? (p & 12u) | semi : (p & 3u) | semi << 2);
+}
 static int down(u32 id)
 {
     if (id != K_TIME) S.tm_down = 0; /* another key cancels the TIME gesture */
@@ -660,7 +732,7 @@ static int down(u32 id)
     if (id >= 4 && id <= 16) {
         u8 semi = (u8)(id - 4u);
         if (S.open && fn) { S.val = semi + 1u; if (S.aud) prev_cut(S.val, S.nmode); return 1; }
-        if (fn) { last_cut(semi + 1u, 0); return 1; }
+        if (fn) { last_nib(S.cut, semi + 1u); return 1; }
         if (held(K_UP)) { /* UP (0 / triplet) + key: subdivision */
             u8 ix = sub_key[semi];
             S.upmark = 0;
@@ -671,8 +743,13 @@ static int down(u32 id)
         if (held(K_DOWN)) { /* DOWN + key: effect */
             S.dnmark = 0;
             if (S.open) { S.nfx = semi; aud_on(); }
-            else if (S.fresh) { S.live = S.livep = semi; sound(24, 0, 0, 0, 0, semi); } /* nothing entered yet: whole pattern */
+            else if (S.fresh) { S.np = 0; S.live = S.livep = semi; sound(24, 0, 0, 0, 0, semi); } /* nothing entered yet: whole pattern */
             else last_nib(S.fx, semi);
+            return 1;
+        }
+        if (held(K_ACC) || held(K_SLIDE)) { /* ACCENT or SLIDE + key: punch */
+            u8 v = level(S.open ? S.npu : raw(S.pu, S.nidx - 1u), semi);
+            if (S.open) { S.npu = v; aud_on(); } else last_nib(S.pu, v);
             return 1;
         }
         commit();
@@ -680,7 +757,7 @@ static int down(u32 id)
         begin();
         S.open = 1; S.key = (u8)id; S.semi = semi;
         S.oct = 0;
-        S.acc = S.slide = S.val = S.nsub = S.nmode = S.nfx = 0; S.len = 1;
+        S.acc = S.slide = S.val = S.nsub = S.nmode = S.nfx = S.npu = 0; S.len = 1;
         aud_on();
         return 1;
     }
@@ -688,18 +765,16 @@ static int down(u32 id)
     case K_DOWN: case K_UP: {
         int d = id == K_UP ? 1 : -1;
         S.upmark = S.dnmark = 0;
-        if (!S.open) { if (fn) last_cut(0, d); return 1; }
+        if (!S.open) { if (fn) { u32 n = S.nidx - 1u; last_nib(S.cut, nudge(nib(S.cut, n), d, (PAT[1 + (n & 15u)] & 0x7fu) % 12u)); } return 1; }
         if (fn) {
-            int c = S.val ? S.val + d : S.semi + 1;
-            S.val = (u8)(c < 1 ? 1 : c > 13 ? 13 : c);
+            S.val = nudge(S.val, d, S.semi);
             prev_cut(S.val, S.nmode);
             return 1;
         }
         if (d > 0) S.upmark = 1; else S.dnmark = 1; /* octave on release, unless used with a key */
         return 1;
     }
-    case K_ACC:   if (!S.open) return !S.fresh; S.acc ^= 1; aud_on(); return 1;
-    case K_SLIDE: if (!S.open) return !S.fresh; S.slide ^= 1; return 1;
+    case K_ACC: case K_SLIDE: S.amark = (u8)id; return S.open || !S.fresh; /* on / off at release, unless used with a key */
     case K_WRITE:
         if (!S.open) { if (S.fresh) return 0; if (S.pos && room()) step(kind(S.pos - 1u) ? 1 : 0); return 1; } /* last note longer */
         if (S.len < room()) S.len++;
@@ -716,6 +791,7 @@ static void up(u32 id)
 {
     if (S.open) { if (id == S.key) commit(); }
     else if (id >= 4) aud_off(); /* end of preview */
+    if (S.open && id == S.amark) { if (id == K_ACC) { S.acc ^= 1; aud_on(); } else S.slide ^= 1; }
     if (id == K_UP) {
         if (S.upmark && S.open && S.oct < 1) { S.oct++; aud_on(); }
         S.upmark = 0;
@@ -754,41 +830,59 @@ static void leds(void)
     LEDS = w;
 }
 
+static int live_down(u32 id)
+{
+    u32 semi = id - 4u;
+    if (semi < 13u) {
+        if (held(K_DOWN)) { S.livep = (u8)semi; if (!PLAYING) S.live = (u8)semi; return 1; }
+        if (S.pin) { S.pin = level(S.pin, semi) | 0x80u; return 1; }
+    } else if (PLAYING && (id == K_ACC || id == K_SLIDE)) { /* works while held */
+        S.pin |= id == K_ACC ? 3u : 4u;
+        S.amark = (u8)id; S.tm_n = 0;
+        return 1;
+    }
+    return 0;
+}
+static void live_up(u32 id)
+{
+    if (id != K_ACC && id != K_SLIDE) return;
+    S.pin &= id == K_ACC ? 12u : 3u;
+    if (S.amark == id && S.tm_n < 30) fake(id); /* short tap: section A / B as usual */
+}
+
 void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch */
 {
     int on = UI == 1 && MODE == 3 && !PLAYING && !TAP;
     if (!on) {
         if (S.in) { S.in = 0; S.open = 0; aud_off(); }
-        if (!PLAYING) quiet();
+        if (!PLAYING && !S.pt) quiet();
     } else if (!S.in) {
         S.in = S.fresh = 1;
         S.open = S.pos = S.nidx = S.tm_down = S.tm_long = 0;
     }
-    /* DOWN + key outside step entry, also while playing: effect over the whole pattern */
-    int lv = !S.in && !UI && !TAP && !held(K_FN) && held(K_DOWN);
+    /* outside step entry: DOWN + key = effect over the whole pattern, ACCENT / SLIDE = punch-in */
+    int free = !S.in && !UI && !TAP && !held(K_FN), lv = free && held(K_DOWN);
     if (lv && !S.held) S.ledsv = LEDS;
     if (!lv && S.held) LEDS = S.ledsv;
     S.held = (u8)lv;
+    u32 n = S.tm_n;
+    if (n < 1000) S.tm_n = (u16)(n + 1u);
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
-        u8 s = KEY(id);
-        u32 bit = 1u << id;
-        if (s == 3 && S.in) {
-            S.own &= ~bit;
+        volatile u8 *k = &KEY(id);
+        u32 s = *k, bit = 1u << id, own = S.own;
+        if (s == 3) {
+            own &= ~bit;
             ev = 1;
-            if (down(id)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
-        } else if (s == 3 && lv && id >= 4 && id <= 16) {
-            S.livep = (u8)(id - 4u);
-            if (!PLAYING) S.live = S.livep;
-            KEY(id) = 4; S.own |= bit;
-        } else if (S.own & bit) {
-            if (s == 1) { KEY(id) = 0; S.own &= ~bit; ev = 1; if (S.in) up(id); }
-            else if (s == 5) KEY(id) = 6;
+            if (S.in ? down(id) : free && live_down(id)) { own |= bit; if (*k == 3) *k = 4; }
+        } else if (own & bit) {
+            if (s == 1) { *k = 0; own &= ~bit; ev = 1; if (S.in) up(id); else live_up(id); }
+            else if (s == 5) *k = 6;
         }
+        S.own = own;
     }
     if (lv) LEDS = (LEDS & ~0x7ffc00u) | 0x400000u >> S.livep;
     if (S.in) {
-        if (S.tm_n < 1000) S.tm_n++;
         if (S.tm_down) {
             if (!S.tm_long && S.tm_n >= 80) { /* 400 ms */
                 S.tm_long = 1; /* long: slide of the last note on/off */

@@ -12,11 +12,12 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 |---|---|
 | Noot inhouden | Step staat open |
 | + DOWN / UP tikken | Octaaf lager / hoger |
-| + ACCENT of SLIDE | Aan / uit (accent = velocity 125) |
+| + ACCENT of SLIDE tikken | Aan / uit (accent = velocity 125) |
 | + FUNCTION + toets | Cutoff: lage C = 0 (alleen de knop), hoge C = 80 |
 | + FUNCTION + DOWN / UP | Cutoff per stapje |
 | + UP (0) vasthouden + toets | Subdivision: de noot herhaalt binnen de step |
 | + DOWN vasthouden + toets | Klokeffect, zie hieronder |
+| + ACCENT of SLIDE vasthouden + toets | Punch, zie hieronder |
 | + FUNCTION + SLIDE | Cutoffbeweging: geen, slide, open, dicht |
 | FUNCTION + ACCENT | LFO op de cutoff: uit, 1, 2 of 4 maten |
 | FUNCTION + TIME MODE | Diepte van de LFO: midden, vol, klein |
@@ -71,6 +72,23 @@ Los, voor het hele patroon: DOWN + toets buiten PITCH MODE, stilstaand of tijden
 
 Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een echt apparaat gehoord. De browserproef bevat beweging, LFO, klokeffecten en ringmodulatie niet.
 
+## Punch
+
+Een extra klap in de eerste 4 tot 12 ms van een noot. ACCENT en SLIDE zijn los te kiezen en werken ook samen.
+
+| Vasthouden + toets | C | D | E | F en hoger |
+|---|---|---|---|---|
+| ACCENT | Uit | Klik: filter 4 ms helemaal open | Pomp: 12 ms accent met snelle gatepulsen, die de accentcondensator laden | Beide |
+| SLIDE | Uit | Begint 1 octaaf hoger en valt terug | Begint 2 octaven hoger | Begint 1 octaaf lager |
+
+De val loopt door de slidecondensator, dus SLIDE TIME bepaalt hoe lang hij duurt.
+
+Per noot: in PITCH MODE, bij een ingehouden of net ingevoerde noot. Kort tikken op ACCENT of SLIDE blijft gewoon accent of slide; dat wisselt nu bij het loslaten.
+
+Als punch-in, buiten PITCH MODE tijdens het afspelen: houd ACCENT (klik en pomp) of SLIDE (1 octaaf) in. Elke noot krijgt de punch tot je loslaat, in plaats van de punch per noot. Met een toets erbij kies je een andere stand. Kort tikken, onder 0,15 seconde, kiest nog steeds sectie A of B.
+
+MIDI out verandert niet. Bij subdivisions pulst de gate niet mee en krijgt alleen de eerste herhaling de punch. Hoe sterk het klinkt is nog niet op een echt apparaat gehoord.
+
 ## Cutoff naar andere synths
 
 De cutoff per step gaat naar MIDI out en USB op CC 74, 107, 40, 50 en 69 tegelijk. Onder "CC's aanpassen" in de installer kun je dat wijzigen. CC 102 en 33 staan standaard uit, want DSI/Sequential luistert ook naar CC 74.
@@ -120,6 +138,7 @@ node tests/midi.mjs
 node tests/subdivisie.mjs
 node tests/modulatie.mjs
 node tests/ringmod.mjs
+node tests/punch.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
