@@ -171,6 +171,7 @@ Nodig: Python 3, `gcc-arm-none-eabi` en Node 22 voor de tests.
 ```sh
 sh tests/extern.sh
 python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
+python3 tests/rekenen.py   # een paar seconden; de rest duurt minuten
 node tests/invoer.mjs
 node tests/opslag.mjs
 node tests/midi.mjs
@@ -185,14 +186,20 @@ node tests/punchmix.mjs
 node tests/lfo.mjs
 node tests/lfolive.mjs
 node tests/oneshot.mjs
+node tests/playled.mjs
 python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: playwright
 ```
 
 ## Indeling
 
-- `firmware/pq137.c`: de nieuwe sequencer. `CUT_MAX` en `VEL_ACC` bovenin zijn het cutoffmaximum en de accentvelocity.
+- `firmware/addon.c`: de nieuwe sequencer, verdeeld over `firmware/src/`:
+  - `stock.h`: alles met een vast adres: functies en geheugen van de originele firmware, en de hardware. `state.h`: al het eigen geheugen, en wat bij een patroon wordt bewaard. `packed.h`: waarden van 1, 2 of 4 bits per noot.
+  - `tone.c`: filter, toonhoogte, modulatie, ringmodulatie en punch. `motion.c`: cutoffbeweging, LFO en vibrato. `repeats.c`: subdivisions. `midi.c`: noten en cutoff over MIDI.
+  - `player.c`: de haken in de originele sequencer. `storage.c`: laden, bewaren en kopiëren.
+  - `entry.c` en `preview.c`: invoer in PITCH MODE en wat je daarbij hoort. `live.c`: punch-in FX. `keys.c`: verdeelt de toetsen.
+  - Het cutoffmaximum is `CUT_MAX` in `tone.c`, de accentvelocity `VEL_ACC` in `midi.c` (en in `build.py`).
 - `firmware/build.py`: bouwt de code en de webinstaller, en legt vast welke plekken in 1.3.7 worden aangepast.
-- `tests/`: draait de firmware op een geëmuleerd MO-bord. `vergelijk.mjs` vergelijkt met het origineel.
+- `tests/`: draait de firmware op een geëmuleerd MO-bord. `rekenen.py` controleert het rekenwerk op de pc zelf. `vergelijk.mjs` vergelijkt met het origineel, `zelfde.mjs` vergelijkt twee versies van de add-on bij willekeurige bediening.
 - `browserproef/`: speelbare proef. Start met `python3 -m http.server` in die map. Deze gebruikt een aangepaste td3-base; de wijzigingen staan in `bron.txt`.
 
 ## Met dank aan

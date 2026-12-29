@@ -3,110 +3,118 @@
 
   python3 firmware/build.py pad/naar/officiele-1.3.7.syx
 
-Uitvoer in build/: patched.bin (alleen voor tests) en de webinstaller (HTML).
+Uitvoer in build/: patched.bin en patch.json (alleen voor tests) en de webinstaller (HTML).
 """
-import hashlib,json,pathlib,struct,subprocess,sys,zlib,re
-if len(sys.argv)!=2: sys.exit(__doc__)
-H=pathlib.Path(__file__).resolve().parent; O=H.parent/'build'; O.mkdir(exist_ok=True)
-B=0x8002800
-def decode(u):
-    out=bytearray()
-    for f in u.split(b'\xf0')[1:]:
-        f=b'\xf0'+f
-        if f[7]==0x0b:
-            d=f[13:f.index(0xf7)]
-            out+=bytes(((d[i]>>2&15)<<4)|(d[i+1]>>2&15) for i in range(0,len(d),2))
+import hashlib, json, pathlib, struct, subprocess, sys, zlib
+
+H = pathlib.Path(__file__).resolve().parent
+O = H.parent/'build'
+BASE = 0x08002800        # begin van de applicatie in flash
+LIMIT = 0x0800fc00       # hierachter staat iets van Behringer: nooit verleggen
+STOCK_SIZE, STOCK_SHA = 45764, 'c9c90f71'
+# De -fno-vlaggen maken deze code kleiner; gemeten.
+FLAGS = '''-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -Werror -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access
+ -fno-move-loop-invariants -fno-forward-propagate -fno-jump-tables -fno-schedule-insns2 --param=gcse-cost-distance-ratio=30'''.split()
+
+
+def decode(syx):
+    """De applicatie uit het officiele updatebestand: 4 bits per byte."""
+    out = bytearray()
+    for frame in syx.split(b'\xf0')[1:]:
+        if frame[6] != 0x0b: continue
+        d = frame[12:frame.index(0xf7)]
+        out += bytes((d[i] >> 2 & 15) << 4 | d[i+1] >> 2 & 15 for i in range(0, len(d), 2))
     return bytes(out)
-orig=decode(open(sys.argv[1],'rb').read())
-# Keep the measured production flags first. If the add-on does not fit,
-# try only compiler size variants; never change the linker or protected flash.
-FLAGS='-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -fno-caller-saves -fno-tree-tail-merge --param=gcse-cost-distance-ratio=30 -fno-section-anchors -fno-tree-loop-im'.split()
-LIMIT=0x0800fc00
-MAX_PADDED=(LIMIT-B-len(orig)-1)&~3
-hooks='hk_led hk_dispatch hk_boot hk_step_note hk_first_note hk_load hk_rand hk_copy hk_note_on hk_first_on hk_note_leg hk_step_end hk_fast hk_main hk_ring hk_half hk_ee_write cc_cfg'.split()
-lto=['-flto=1',*['-Wl,-u,'+h for h in hooks]]
-variants=[[], ['-Oz'],lto,lto+['-Oz'],lto+['-fno-inline-functions-called-once'],lto+['-Oz','-fno-inline-functions-called-once']]
-switches=[
-    '-fno-inline-functions-called-once', '-fno-inline-small-functions',
-    '-fno-ipa-cp', '-fno-ipa-sra', '-fsection-anchors',
-    '-ftree-dominator-opts', '-fcaller-saves', '-ftree-tail-merge',
-    '-ftree-loop-im', '-fguess-branch-probability', '-fssa-phiopt',
-    '-fmove-loop-invariants', '-fforward-propagate', '-freorder-blocks',
-    '-fschedule-insns2', '--param=gcse-cost-distance-ratio=10',
-    '-fno-tree-ter', '-fno-inline'
+
+
+def compile_addon():
+    """Geeft de code en het adres van elke functie."""
+    elf, raw = O/'addon.elf', O/'addon.bin'
+    subprocess.check_call(['arm-none-eabi-gcc', *FLAGS, '-Wl,-e,hk_dispatch', '-T', str(H/'addon.ld'),
+                           str(H/'addon.c'), str(H/'stock.S'), '-o', str(elf)])
+    subprocess.check_call(['arm-none-eabi-objcopy', '-O', 'binary', '-j', '.text', str(elf), str(raw)])
+    code = raw.read_bytes()
+    symbols = {}
+    for line in subprocess.check_output(['arm-none-eabi-nm', str(elf)], text=True).splitlines():
+        address, _, name = line.split()
+        symbols[name] = int(address, 16)
+    return code + bytes(-len(code) % 4), symbols
+
+
+def branch(at, to, link):
+    """Thumb-2 BL (link) of B.W."""
+    o = to - (at + 4)
+    assert -(1 << 24) <= o < 1 << 24
+    s = int(o < 0)
+    j1, j2 = ((~(o >> bit) & 1) ^ s for bit in (23, 22))
+    return struct.pack('<HH', 0xf000 | s << 10 | o >> 12 & 0x3ff,
+                       (0xd000 if link else 0x9000) | j1 << 13 | j2 << 11 | o >> 1 & 0x7ff)
+
+
+# aanroepen in de originele code die naar de add-on gaan: adres, oorspronkelijk doel, nieuw doel
+CALLS = [
+    (0x0800377a, 0x0800818c, 'hk_led'),
+    (0x08008802, 0x08004fd8, 'hk_dispatch'),
+    (0x0800b4f4, 0x080040e4, 'hk_boot'),
+    (0x08008044, 0x0800767c, 'hk_step_note'),
+    (0x08007f5e, 0x0800767c, 'hk_first_note'),
+    (0x0800395c, 0x08003ae8, 'hk_load'),
+    (0x08005152, 0x080076fc, 'hk_rand'),
+    (0x080051a4, 0x080076fc, 'hk_rand'),
+    (0x08005aa8, 0x08003060, 'hk_copy'),
+    (0x0800807e, 0x08007e04, 'hk_note_on'),
+    (0x08007f8a, 0x08007e04, 'hk_first_on'),
+    (0x08008074, 0x08007e58, 'hk_note_leg'),
+    (0x0800809a, 0x08006170, 'hk_step_end'),
+    (0x08008cb8, 0x080083dc, 'hk_fast'),
+    (0x0800b54a, 0x080067c0, 'hk_main'),
 ]
-for switch in switches:
-    variants.extend([[switch], ['-Oz',switch]])
-# Map files are emitted even when the flash assertion rejects the link;
-# use the measured size to combine the best options, without relaxing it.
-measured=[]
-def try_size(extra):
-    cc=['arm-none-eabi-gcc',*FLAGS,*extra,'-T',str(H/'pq.ld'),
-        str(H/'pq137.c'),str(H/'stock.S'),'-Wl,-Map,'+str(O/'pq.map'),'-o',str(O/'pq.elf')]
-    (O/'pq.map').unlink(missing_ok=True)
-    result=subprocess.run(cc,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-    label=' '.join(extra) or 'production flags'
-    if result.returncode:
-        # Other compile/link errors are not size failures: report immediately.
-        if 'no data allowed' in result.stdout and '-flto=1' in extra:
-            print('size retry: LTO data section rejected',label,flush=True)
-            return False
-        if 'too big' not in result.stdout or 'no data allowed' in result.stdout:
-            sys.exit(result.stdout)
-        if (O/'pq.map').exists():
-            match=re.search(r'^\.text\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)',(O/'pq.map').read_text(),re.M)
-            if match:
-                size=(int(match[1],16)+3)&~3
-                measured.append((size,extra))
-                print('size retry:',label,size,'/',MAX_PADDED,flush=True)
-                return False
-        print('size retry:',label,flush=True)
-        return False
-    subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
-    padded=(O/'pq.bin').stat().st_size
-    padded=(padded+3)&~3
-    if padded>MAX_PADDED:
-        print('padded size retry:',label,padded,flush=True)
-        measured.append((padded,extra))
-        return False
-    if result.stdout: print(result.stdout,end='')
-    print('compiler:',label,'padded payload:',padded,'/',MAX_PADDED,flush=True)
-    return True
-if not any(try_size(extra) for extra in variants):
-    best=sorted(measured,key=lambda p:p[0])[:8]
-    pairs=[]
-    for i,(_,a) in enumerate(best):
-        for _,c in best[i+1:]:
-            flags=list(dict.fromkeys(a+c))
-            if flags not in variants and flags not in pairs: pairs.append(flags)
-    if not any(try_size(extra) for extra in pairs):
-        sys.exit('No compiler size variant fits the protected flash boundary')
-sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',str(O/'pq.elf')],text=True).splitlines()}
-img=bytearray(orig); assert len(img)==45764 and hashlib.sha256(img).hexdigest().startswith('c9c90f71')
-patches=[]
-def br(at,to,link):
-    o=to-(at+4); assert -(1<<24)<=o<1<<24
-    s=o<0; i1=o>>23&1; i2=o>>22&1
-    return struct.pack('<HH',0xf000|(s<<10)|(o>>12&0x3ff),(0xd000 if link else 0x9000)|((~(i1^s)&1)<<13)|((~(i2^s)&1)<<11)|(o>>1&0x7ff))
-def put(at,old,new):
-    assert img[at-B:at-B+len(old)]==old,(hex(at),img[at-B:at-B+len(old)].hex(),old.hex()); img[at-B:at-B+len(new)]=new; patches.append([at-B,old.hex(),new.hex()])
-def call(at,frm,to): put(at,br(at,frm,True),br(at,sym[to],True))
-call(0x800377a,0x800818c,'hk_led') # after stock LED refresh, before comparison/latch
-call(0x8008802,0x8004fd8,'hk_dispatch'); call(0x800b4f4,0x80040e4,'hk_boot')
-call(0x8008044,0x800767c,'hk_step_note'); call(0x8007f5e,0x800767c,'hk_first_note'); call(0x800395c,0x8003ae8,'hk_load')
-call(0x8005152,0x80076fc,'hk_rand'); call(0x80051a4,0x80076fc,'hk_rand'); call(0x8005aa8,0x8003060,'hk_copy')
-call(0x800807e,0x8007e04,'hk_note_on'); call(0x8007f8a,0x8007e04,'hk_first_on'); call(0x8008074,0x8007e58,'hk_note_leg')
-call(0x800809a,0x8006170,'hk_step_end'); call(0x8008cb8,0x80083dc,'hk_fast'); call(0x800b54a,0x80067c0,'hk_main')
-put(B+0x94,struct.pack('<I',0x8002aab),struct.pack('<I',sym['hk_ring']|1)) # TIMER15-vector: ringmodulatie
-put(0x8007ca4,img[0x8007ca4-B:0x8007ca4-B+4],br(0x8007ca4,sym['hk_half'],False))
-put(0x8003b06,bytes.fromhex('10b50c46'),br(0x8003b06,sym['hk_ee_write'],False))
-put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.fromhex('7027'),bytes.fromhex('7d27'))
-put(0x800805e,bytes.fromhex('5021'),bytes.fromhex('3f21')); put(0x8007f72,bytes.fromhex('5027'),bytes.fromhex('3f27')) # gewone noten: 63
-add=open(O/'pq.bin','rb').read(); add+=b'\0'*(-len(add)%4)
-if B+len(img)+len(add)>=LIMIT: sys.exit('Padded add-on exceeds safe flash boundary')
-img+=add; open(O/'patched.bin','wb').write(img)
-data=json.dumps({'patches':patches,'add':add.hex(),'cc':sym['cc_cfg']-B,'crcIn':zlib.crc32(orig),'crcOut':zlib.crc32(img)},separators=(',',':'))
-(O/'patch.json').write_text(data)
-maker=(H/'installer.template.html').read_text(encoding='utf-8').replace('/*PATCH*/',data)
-(O/'TD-3-MO-plieuwski-installer.html').write_text(maker,encoding='utf-8')
-print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)),'headroom',LIMIT-B-len(img),'bytes')
+
+
+def make_patches(stock, symbols):
+    """Geeft [plaats, oude bytes, nieuwe bytes], in hex."""
+    patches = []
+
+    def put(at, old, new):
+        found = stock[at-BASE:at-BASE+len(old)]
+        assert found == old and len(old) == len(new), (hex(at), found.hex(), old.hex())
+        patches.append([at-BASE, old.hex(), new.hex()])
+
+    for at, old, new in CALLS:
+        put(at, branch(at, old, True), branch(at, symbols[new], True))
+    # hele functies vervangen: springen vanaf de eerste instructie
+    put(0x08007ca4, stock[0x08007ca4-BASE:][:4], branch(0x08007ca4, symbols['hk_half'], False))
+    put(0x08003b06, bytes.fromhex('10b50c46'), branch(0x08003b06, symbols['hk_ee_write'], False))
+    # interruptvector van TIMER15: ringmodulatie
+    put(BASE+0x94, struct.pack('<I', 0x08002aab), struct.pack('<I', symbols['hk_ring'] | 1))
+    # velocity: accent 112 -> 125, gewone noten 80 -> 63
+    for at, old, new in [(0x08008058, '7021', '7d21'), (0x08007f66, '7027', '7d27'),
+                         (0x0800805e, '5021', '3f21'), (0x08007f72, '5027', '3f27')]:
+        put(at, bytes.fromhex(old), bytes.fromhex(new))
+    return patches
+
+
+def main():
+    if len(sys.argv) != 2: sys.exit(__doc__)
+    stock = decode(pathlib.Path(sys.argv[1]).read_bytes())
+    assert len(stock) == STOCK_SIZE and hashlib.sha256(stock).hexdigest().startswith(STOCK_SHA), 'geen officiele 1.3.7'
+    O.mkdir(exist_ok=True)
+    addon, symbols = compile_addon()
+    patches = make_patches(stock, symbols)
+    image = bytearray(stock)
+    for at, _, new in patches:
+        new = bytes.fromhex(new)
+        image[at:at+len(new)] = new
+    image += addon
+    free = LIMIT - BASE - len(image)
+    if free <= 0: sys.exit(f'te groot: {1 - free} bytes te veel')
+    (O/'patched.bin').write_bytes(image)
+    data = json.dumps({'patches': patches, 'add': addon.hex(), 'cc': symbols['cc_cfg'] - BASE,
+                       'crcIn': zlib.crc32(stock), 'crcOut': zlib.crc32(image)}, separators=(',', ':'))
+    (O/'patch.json').write_text(data)
+    page = (H/'installer.template.html').read_text(encoding='utf-8').replace('/*PATCH*/', data)
+    (O/'TD-3-MO-plieuwski-installer.html').write_text(page, encoding='utf-8')
+    print(f'add-on {len(addon)} bytes, nog {free} vrij')
+
+
+if __name__ == '__main__': main()

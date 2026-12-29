@@ -57,4 +57,7 @@ b.tap(23);ok(b.pat()[0x32]==5&&''+attrs(2)==''+clone,'NEXT after a rest copies l
 const duplicatePat=''+b.pat();b.tap(2);b.tap(6);b.tap(4);
 ok(''+b.pat()==duplicatePat&&''+attrs(0)==''+source&&''+attrs(1)==''+clone&&''+attrs(2)==''+clone,'NEXT copies survive EEPROM reload');
 
+// CLEAR hoort in de invoer niets te doen, ook niet na een punch op de vastgehouden noot
+b.tap(2);b.dn(8);b.dn(19);b.tap(6);b.up(19);b.tap(0);b.up(8);p=b.pat();
+ok(p[0x21]==0&&p[0x11]==0&&p[1]==28&&p[0x32]==1,'CLEAR met een noot vast verandert niets '+p.join());b.tap(2);
 finish();

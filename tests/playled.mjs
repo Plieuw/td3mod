@@ -23,7 +23,7 @@ b.dn(18);b.dn(9);b.ms(60);ok(keys()==ledOf(9),'held UP FX overrides pitch LED');
 b.dn(1);b.ms(80);b.up(1);b.ms(35);
 const stopped=[], stoppedRam=[];
 for(let i=0;i<6;i++){b.ms(20);stopped.push(keys());stoppedRam.push(ramKeys())}
-const playing=b.u32(0x20000428), overlay=b.r8(0x20001a7a);
+const playing=b.u32(0x20000428), overlay=b.r8(0x20001a20)>1;
 ok(!playing&&!overlay&&stopped.every(k=>stock.has(k))&&stoppedRam.every(k=>stock.has(k)),
     'STOP restores stock keyboard LEDs '+JSON.stringify({playing,overlay,stock:[...stock].map(x=>x.toString(16)),latched:stopped.map(x=>x.toString(16)),ram:stoppedRam.map(x=>x.toString(16))}));
 finish();
