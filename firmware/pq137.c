@@ -978,7 +978,12 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
     }
     /* DOWN or UP + key outside step entry: punch-in, on while the key is held */
     int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : 0;
-    S.held = (u8)(lv ? lv : ok && PLAYING ? 4 : 0);
+    u8 show = (u8)(lv ? lv : ok && PLAYING ? 4 : 0);
+    /* Restore the underlying keyboard selection immediately on leaving
+     * an overlay, even if stock has not reached its next display refresh. */
+    if (show && !S.held) S.ledsv = LEDS & KEYS_LED;
+    if (!show && S.held) LEDS = (LEDS & ~KEYS_LED) | S.ledsv;
+    S.held = show;
     if (S.tm_n < 1000) S.tm_n++;
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
