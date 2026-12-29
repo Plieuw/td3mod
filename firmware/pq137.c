@@ -964,9 +964,11 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         S.open = S.pos = S.nidx = S.tm_state = 0;
     }
     /* DOWN or UP + key outside step entry: punch-in, on while the key is held */
-    int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : 0;
-    /* Undo only the keyboard overlay before stock or PITCH MODE handles LEDs. */
-    if (S.held) LEDS = (LEDS & ~KEYS_LED) | S.ledsv;
+    int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : PLAYING ? 4 : 0;
+    /* Save keyboard lamps once on entry; keep the other lamps live. */
+    if (lv && !S.held) S.ledsv = LEDS & KEYS_LED;
+    if (!lv && S.held) LEDS = (LEDS & ~KEYS_LED) | S.ledsv;
+    S.held = (u8)lv;
     if (S.tm_n < 1000) S.tm_n++;
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
@@ -975,7 +977,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         if (s == 3) {
             S.own &= ~bit;
             ev = 1;
-            if (S.in ? down(id) : ok && live_down(id, lv)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
+            if (S.in ? down(id) : ok && live_down(id, lv & 3)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
         } else if (S.own & bit) {
             if (s == 1) {
                 KEY(id) = 0; S.own &= ~bit; ev = 1;
@@ -1000,17 +1002,9 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         else if (S.lshow == 2) { LEDS = S.ledsv; S.lshow = 0; }
     } else if (S.in && (ev || S.open)) leds();
     st_dispatch();
-    /* 1/2 = live FX; 3 = sequencer pitch. Reuse the display mode byte. */
-    if (!lv && ok && PLAYING) lv = 3;
-    S.held = (u8)lv;
     if (lv) {
-        u32 k;
-        if (lv == 3) {
-            u32 n = S.cur, p = n % 12u;
-            k = S.con ? 4u + (p ? p : n >= 36u ? 12u : 0u) : 0;
-        } else k = lv == 1 ? S.pkd : S.queued ? S.queued : S.hit ? S.hit : S.pku;
-        u32 w = LEDS;
-        S.ledsv = w & KEYS_LED;
-        LEDS = (w & ~KEYS_LED) | (k ? 0x400000u >> (k - 4u) : 0);
+        u32 k = lv == 1 ? S.pkd : lv == 2 ? (S.queued ? S.queued : S.hit ? S.hit : S.pku) : S.con ? 4u + S.cur % 12u : 0;
+        if (lv == 4 && k == 4 && S.cur >= 36) k = 16;
+        LEDS = (LEDS & ~KEYS_LED) | (k ? 0x400000u >> (k - 4u) : 0);
     }
 }

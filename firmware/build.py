@@ -5,7 +5,7 @@
 
 Uitvoer in build/: patched.bin (alleen voor tests) en de webinstaller (HTML).
 """
-import hashlib,json,pathlib,struct,subprocess,sys,zlib
+import hashlib,json,pathlib,struct,subprocess,sys,zlib,re
 if len(sys.argv)!=2: sys.exit(__doc__)
 H=pathlib.Path(__file__).resolve().parent; O=H.parent/'build'; O.mkdir(exist_ok=True)
 B=0x8002800
@@ -23,7 +23,9 @@ orig=decode(open(sys.argv[1],'rb').read())
 FLAGS='-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -fno-caller-saves -fno-tree-tail-merge --param=gcse-cost-distance-ratio=30 -fno-section-anchors -fno-tree-loop-im'.split()
 LIMIT=0x0800fc00
 MAX_PADDED=(LIMIT-B-len(orig)-1)&~3
-variants=[[], ['-Oz']]
+hooks='hk_dispatch hk_boot hk_step_note hk_first_note hk_load hk_rand hk_copy hk_note_on hk_first_on hk_note_leg hk_step_end hk_fast hk_main hk_ring hk_half hk_ee_write cc_cfg'.split()
+lto=['-flto=1',*['-Wl,-u,'+h for h in hooks]]
+variants=[[], ['-Oz'],lto,lto+['-Oz'],lto+['-fno-inline-functions-called-once'],lto+['-Oz','-fno-inline-functions-called-once']]
 switches=[
     '-fno-inline-functions-called-once', '-fno-inline-small-functions',
     '-fno-ipa-cp', '-fno-ipa-sra', '-fsection-anchors',
@@ -35,28 +37,50 @@ switches=[
 ]
 for switch in switches:
     variants.extend([[switch], ['-Oz',switch]])
-for extra in variants:
+# Map files are emitted even when the flash assertion rejects the link;
+# use the measured size to combine the best options, without relaxing it.
+measured=[]
+def try_size(extra):
     cc=['arm-none-eabi-gcc',*FLAGS,*extra,'-T',str(H/'pq.ld'),
-        str(H/'pq137.c'),str(H/'stock.S'),'-o',str(O/'pq.elf')]
+        str(H/'pq137.c'),str(H/'stock.S'),'-Wl,-Map,'+str(O/'pq.map'),'-o',str(O/'pq.elf')]
+    (O/'pq.map').unlink(missing_ok=True)
     result=subprocess.run(cc,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     label=' '.join(extra) or 'production flags'
     if result.returncode:
         # Other compile/link errors are not size failures: report immediately.
+        if 'no data allowed' in result.stdout and '-flto=1' in extra:
+            print('size retry: LTO data section rejected',label,flush=True)
+            return False
         if 'too big' not in result.stdout or 'no data allowed' in result.stdout:
             sys.exit(result.stdout)
+        if (O/'pq.map').exists():
+            match=re.search(r'^\.text\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)',(O/'pq.map').read_text(),re.M)
+            if match:
+                size=(int(match[1],16)+3)&~3
+                measured.append((size,extra))
+                print('size retry:',label,size,'/',MAX_PADDED,flush=True)
+                return False
         print('size retry:',label,flush=True)
-        continue
+        return False
     subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
     padded=(O/'pq.bin').stat().st_size
     padded=(padded+3)&~3
     if padded>MAX_PADDED:
         print('padded size retry:',label,padded,flush=True)
-        continue
+        measured.append((padded,extra))
+        return False
     if result.stdout: print(result.stdout,end='')
     print('compiler:',label,'padded payload:',padded,'/',MAX_PADDED,flush=True)
-    break
-else:
-    sys.exit('No compiler size variant fits the protected flash boundary')
+    return True
+if not any(try_size(extra) for extra in variants):
+    best=sorted(measured,key=lambda p:p[0])[:8]
+    pairs=[]
+    for i,(_,a) in enumerate(best):
+        for _,c in best[i+1:]:
+            flags=list(dict.fromkeys(a+c))
+            if flags not in variants and flags not in pairs: pairs.append(flags)
+    if not any(try_size(extra) for extra in pairs):
+        sys.exit('No compiler size variant fits the protected flash boundary')
 sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',str(O/'pq.elf')],text=True).splitlines()}
 img=bytearray(orig); assert len(img)==45764 and hashlib.sha256(img).hexdigest().startswith('c9c90f71')
 patches=[]
