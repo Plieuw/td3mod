@@ -699,19 +699,37 @@ static void aud_tick(void)
     if (!S.ssub) t -= d / 2u;
     if (S.since >= (t > 59999u ? 59999u : t)) aud_off();
 }
-static void blank(void) { S.oct = 0; S.acc = S.slide = S.val = S.nsub = S.nmode = S.nfx = S.nvib = S.npu = S.nlfo = 0; S.len = 1; }
+/* Store / recall / initialise the same seven packed note attributes.
+ * Descriptors use byte offsets, with width and valid maximum in one byte.
+ * This keeps NEXT, undo, and editing on one implementation. */
+#define A(p,v,w,m) { offsetof(struct st,p), offsetof(struct st,v), ((w)<<4)|(m) }
+static const u8 attrs[][3] = {
+    A(cut,val,4,13), A(sub,nsub,4,11), A(fx,nfx,4,sizeof fx_ratio-1u),
+    A(vib,nvib,1,1), A(pu,npu,4,15), A(lf,nlfo,2,3), A(md,nmode,2,3)
+};
+#undef A
+static __attribute__((noinline,noclone)) void note_attrs(u32 n, int mode)
+{
+    volatile u8 *base = (volatile u8 *)&S;
+    for (u32 i = 0; i < sizeof attrs / sizeof attrs[0]; i++) {
+        const u8 *a = attrs[i];
+        volatile u8 *v = base + a[1];
+        u32 w = a[2] >> 4;
+        if (mode == 2) *v = 0;
+        else if (mode) put(base + a[0], n, w, *v);
+        else {
+            u32 x = bits(base + a[0], n, w);
+            *v = (u8)(x <= (a[2] & 15u) ? x : 0);
+        }
+    }
+}
+static void blank(void) { S.oct = 0; S.acc = S.slide = 0; note_attrs(0, 2); S.len = 1; }
 static void store(u32 n)
 {
     PAT[1 + n] = (u8)(note() | (S.semi == 12 ? 0x80u : 0)); /* stock marks the high C key */
     PAT[0x11 + n] = S.acc;
     PAT[0x21 + n] = S.slide;
-    put(S.cut, n, 4, S.val);
-    put(S.sub, n, 4, S.nsub);
-    put(S.fx, n, 4, S.nfx);
-    put(S.vib, n, 1, S.nvib);
-    put(S.pu, n, 4, S.npu);
-    put(S.lf, n, 2, S.nlfo);
-    put(S.md, n, 2, S.nmode);
+    note_attrs(n, 1);
     DIRTY = 1;
 }
 static void recall(u32 n) /* after BACK: the note before it is the last one now */
@@ -721,13 +739,7 @@ static void recall(u32 n) /* after BACK: the note before it is the last one now 
     S.oct = (signed char)((int)((k & 0x7fu) - S.semi) / 12 - 2);
     S.acc = PAT[0x11 + n];
     S.slide = PAT[0x21 + n];
-    S.val = (u8)nib(S.cut, n);
-    S.nsub = (u8)subix(S.sub, n);
-    S.nfx = (u8)stored_fx(n);
-    S.nvib = (u8)bits(S.vib, n, 1);
-    S.npu = (u8)bits(S.pu, n, 4);
-    S.nlfo = (u8)bits(S.lf, n, 2);
-    S.nmode = (u8)bits(S.md, n, 2);
+    note_attrs(n, 0);
     S.len = 1;
     while (p) {
         int step = kind(--p);
