@@ -12,9 +12,9 @@ for(const adc of [1960,1100]){b.adcChannels[0]=adc;fine(150);const d=step();midi
 b.adcChannels[0]=1960;fine(150);const d=step();
 midi(b);dn(8,300);ok(gate(),'vasthouden blijft klinken');b.setKey(8,0);ok(len()<15,'lang vastgehouden: stopt bij loslaten');
 fine(20);midi(b);dn(8);tap(21);ok(ons().join()=='28,28','SLIDE laat de noot horen');tap(19);ok(ons().join()=='28','ACCENT ook');up(8);len();
-midi(b);let pos=b.pat()[0x32];tap(20);fine(60);ok(!ons().length&&!gate()&&b.pat()[0x32]==pos+1,'rust met TIME MODE is stil');tap(23);fine(60);ok(!ons().length&&!gate()&&b.pat()[0x32]==pos+2,'rust met WRITE/NEXT is stil');
+midi(b);let pos=b.pat()[0x32];tap(20);fine(60);ok(!ons().length&&!gate()&&b.pat()[0x32]==pos+1,'rust met TIME MODE is stil');tap(20);fine(60);ok(!ons().length&&!gate()&&b.pat()[0x32]==pos+2,'tweede rust met TIME MODE is stil');
 tap(22);ok(!ons().length,'BACK naar een rust: stil');tap(22);ok(ons().join()=='28','BACK naar een noot: die noot klinkt');len();
-b.setKey(9,1);fine(20);b.setKey(9,0);fine(12);b.setKey(23,1);fine(20);ok(!gate()&&!b.u32(0x200004dc),'een rust kapt een doorklinkende noot af');b.setKey(23,0);fine(30);
+b.setKey(9,1);fine(20);b.setKey(9,0);fine(12);b.setKey(20,1);fine(20);b.setKey(20,0);fine(30);ok(!gate()&&!b.u32(0x200004dc),'een rust kapt een doorklinkende noot af');
 midi(b);dn(4);b.setKey(4,0);fine(12);dn(8);b.setKey(8,0);len();ok(ons().join()=='24,28','snel achter elkaar: beide noten');fine(30);
 midi(b);dn(20,450);const o=ons();up(20);ok(o.join()=='28','TIME lang (slide): laatste noot klinkt '+o);len();
 dn(18);dn(11);b.setKey(11,0);b.setKey(18,0);const rt=25+len();ok(Math.abs(rt-d)<20&&!(b.timers[0x40014400].ctl0&1),`ringmodulatie op de laatste noot klinkt een hele step: ${rt} ms`);

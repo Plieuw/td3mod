@@ -26,11 +26,14 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + TIME MODE of WRITE/NEXT tikken | Tie: per tik 1/16 langer |
 | Noot loslaten | Naar de volgende step |
-| TIME MODE kort of WRITE/NEXT, zonder noot | Rust |
+| TIME MODE kort, zonder noot | Rust |
+| WRITE/NEXT, zonder noot | Kopieer de laatst ingevoerde noot inclusief alle step-FX naar de volgende step |
 | TIME MODE lang, zonder noot | Slide op de laatst ingevoerde noot aan / uit |
 | BACK | Laatste step wissen |
 | PITCH MODE | Opslaan en klaar (FUNCTION sluit niet meer af) |
 | START | Opslaan en afspelen |
+
+Met WRITE/NEXT kopieer je na het loslaten een noot naar één nieuwe step: toonhoogte, octaaf, accent, slide, cutoff, subdivision, klokeffect, beweging, vibrato, LFO en punch gaan mee. De kopie krijgt een eigen aanslag en is direct bewerkbaar met de bestaande FX-combinaties; de oorspronkelijke noot verandert niet. Ties worden niet automatisch vermenigvuldigd. Is nog geen noot ingevoerd, dan blijft de bestaande bediening gelden.
 
 Elke invoer laat de noot horen. Na het loslaten klinkt hij uit op het huidige tempo, zo lang als in het patroon; een rust is stil. BACK laat de noot horen waar je dan op uitkomt.
 

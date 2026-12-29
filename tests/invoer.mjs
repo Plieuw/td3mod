@@ -23,9 +23,37 @@ b.tap(20);b.ms(400); ok(b.r8(0x20000364)==2,'time mode '+b.r8(0x20000364)); b.ta
 // START straight from step entry
 b.tap(2);b.tap(4);b.tap(8);b.dn(1);b.ms(120);b.up(1);b.ms(400); ok(b.r8(0x20000428)==1&&b.pat()[0x32]==2,'start from entry'); b.dn(1);b.ms(100);b.up(1);
 fs.writeFileSync('build/ee1.bin',b.eeprom);
-// tie en rust: met noot ingedrukt een tie, zonder noot een rust, op TIME MODE en op WRITE/NEXT
-b.ms(100);b.tap(2);b.dn(4);b.tap(20);b.tap(23);b.up(4);b.tap(23);b.tap(8);b.tap(20);p=b.pat();
+// tie en rust: met noot ingedrukt een tie op TIME/NEXT, zonder noot een rust op TIME
+b.ms(100);b.tap(2);b.dn(4);b.tap(20);b.tap(23);b.up(4);b.tap(20);b.tap(8);b.tap(20);p=b.pat();
 ok(p[0x32]==6&&p[0x34]==0x11&&(p[0x36]&0x3f)==0x28&&p[1]==0x18&&p[2]==28,'tie/rust: noot, tie, tie, rust, noot, rust '+p.join());
 b.dn(9);b.dn(20);b.ms(430);b.up(20);b.up(9);p=b.pat();ok(p[0x32]==8&&p[0x23]==0&&!(p[0x36]&0xc0),'TIME lang met noot vast: ook een tie, geen slide');
 for(let i=0;i<9;i++)b.tap(23);ok(b.pat()[0x32]==16,'niet verder dan 16 steps');b.tap(2);
+
+// NEXT clone: each note has independent pitch/accent/slide and packed extension values.
+// Begin a new pattern; add a source note with several different FX and a tie.
+b.tap(2);b.dn(8);b.tap(18);b.tap(19);b.tap(21);
+b.dn(3);b.tap(10);b.tap(21);b.tap(19);b.up(3);
+b.dn(18);b.tap(9);b.up(18);b.dn(17);b.tap(7);b.up(17);
+b.dn(17);b.dn(18);b.up(18);b.up(17);
+b.dn(19);b.tap(6);b.up(19);b.dn(21);b.tap(6);b.up(21);
+b.tap(23);b.up(8);
+const packed=(addr,n,w)=>b.r8(addr+((n*w)>>3))>>((n*w)&7)&((1<<w)-1);
+const attrs=n=>{const p=b.pat();return [p[1+n],p[0x11+n],p[0x21+n],b.cut()[n],
+  packed(0x20001aa0,n,4),packed(0x20001aa8,n,4),packed(0x20001ab0,n,2),
+  packed(0x20001ab6,n,1),packed(0x20001ab8,n,4),packed(0x20001ac0,n,2)]};
+const source=attrs(0);
+ok(b.pat()[0x32]==2&&source.slice(3).every(x=>x>0),'source has all per-note extensions '+source);
+midi(b);b.tap(23);
+ok(b.pat()[0x32]==3&&(b.pat()[0x34]&7)==5&&''+attrs(1)==''+source,'NEXT adds one independent note with every FX '+attrs(1));
+ok(midi(b).some(x=>x.startsWith('90 ')),'NEXT previews the cloned note');
+// Filter and clock FX of the clone can be changed without touching the source.
+b.dn(3);b.tap(4);b.up(3);b.dn(17);b.tap(8);b.up(17);
+const clone=attrs(1);
+ok(''+attrs(0)==''+source&&clone[3]==1&&clone[5]==4,'edits only affect clone '+clone);
+b.tap(23);ok(b.pat()[0x32]==4&&''+attrs(2)==''+clone,'NEXT copies the edited clone, not the original');
+b.tap(22);ok(b.pat()[0x32]==3&&''+attrs(1)==''+clone,'BACK removes only last copy');
+b.tap(20);ok(b.pat()[0x32]==4&&(b.pat()[0x36]&8),'TIME remains rest');
+b.tap(23);ok(b.pat()[0x32]==5&&''+attrs(2)==''+clone,'NEXT after a rest copies last actual note');
+const duplicatePat=''+b.pat();b.tap(2);b.tap(6);b.tap(4);
+ok(''+b.pat()==duplicatePat&&''+attrs(0)==''+source&&''+attrs(1)==''+clone&&''+attrs(2)==''+clone,'NEXT copies survive EEPROM reload');
 finish();

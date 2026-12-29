@@ -870,11 +870,18 @@ static int down(u32 id)
         return 1;
     }
     case K_ACC: case K_SLIDE: S.amark = (u8)id; return S.open || !S.fresh; /* on / off at release, unless used with a key */
-    case K_TIME: case K_WRITE: /* note held: tie, otherwise a rest or long TIME gesture */
+    case K_TIME: case K_WRITE: /* held note: tie; TIME: rest/slide; NEXT: clone last note */
         if (S.open) { tie(); return 1; }
         if (id == K_TIME) { S.tm_state = TIME_PRESSED; S.tm_n = 0; return 1; }
         if (S.fresh) return 0;
-        rest();
+        if (!S.nidx) rest();
+        else if (room()) {
+            /* The edit fields already describe the last note. Commit them
+             * as a new independent step, not a tie; leave them ready to edit. */
+            S.len = S.open = 1;
+            commit();
+            sound();
+        }
         return 1;
     case K_BACK:  if (S.open) return 1; if (S.fresh) return 0; undo(); if (S.pos && S.nidx && kind(S.pos - 1u)) sound(); else aud_off(); return 1;
     case K_PITCH: leave(); return 1;
