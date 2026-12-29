@@ -14,18 +14,14 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi
       - run: sh tests/extern.sh
       - run: python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
-      - name: PLAY keyboard LEDs (latch + RAM)
-        run: node tests/playled.mjs
       - run: pip install --break-system-packages -q playwright && playwright install --with-deps chromium
       - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
-      - name: emulatortests, tegelijk (opslag gebruikt de uitvoer van invoer)
-        run: |
-          cp extern/td3-re/web/unicorn_arm.js build/unicorn_arm.cjs # vooraf: anders kopieren alle tests dit tegelijk
-          t() { if node "tests/$1.mjs" > "$1.log" 2>&1; then echo "ok $1"; else echo "MISLUKT $1"; touch mislukt; fi; }
-          (t invoer; t opslag) & t midi & t subdivisie & t modulatie & t ringmod & t punchin & t meeluisteren & t vibrato & (t punchmix; t punch) & (t lfo; t lfolive) & (t lfosnel; t lfostil) & t oneshot &
-          wait
-          for f in invoer opslag midi subdivisie modulatie ringmod punchin meeluisteren vibrato punch punchmix lfo lfosnel lfostil lfolive oneshot; do echo "::group::$f"; cat "$f.log"; echo "::endgroup::"; done
-          test ! -e mislukt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            build/patched.bin
+            build/patch.json
       - uses: actions/upload-artifact@v4
         with:
           name: TD-3-MO-plieuwski-installer
@@ -33,6 +29,35 @@ jobs:
       - run: mkdir -p site && cp build/TD-3-MO-plieuwski-installer.html site/index.html && cp -r browserproef site/proef
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
+  # De emulatortests duren lang: verdeeld over machines, elk hooguit vier tegelijk, op precies de firmware van build.
+  # Aan elkaar met +: na elkaar (opslag gebruikt de uitvoer van invoer).
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - invoer+opslag punch punchmix+playled lfo
+          - punchin modulatie subdivisie lfosnel+midi
+          - lfostil lfolive ringmod vibrato+meeluisteren+oneshot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sh tests/extern.sh
+      - uses: actions/download-artifact@v4
+        with: { name: firmware, path: build }
+      - name: emulatortests
+        env: { TESTS: "${{ matrix.tests }}" }
+        run: |
+          cp extern/td3-re/web/unicorn_arm.js build/unicorn_arm.cjs # vooraf: anders kopieren alle tests dit tegelijk
+          t() { if node "tests/$1.mjs" > "$1.log" 2>&1; then echo "ok $1"; else echo "MISLUKT $1"; touch mislukt; fi; }
+          for rij in $TESTS; do (for f in $(echo "$rij" | tr + ' '); do t "$f"; done) & done
+          wait
+          for f in $(echo "$TESTS" | tr + ' '); do echo "::group::$f"; cat "$f.log"; echo "::endgroup::"; done
+          test ! -e mislukt
   pages-instelling:
     runs-on: ubuntu-24.04
     permissions: { pages: read }
@@ -46,7 +71,7 @@ jobs:
           echo "type=$t" >> "$GITHUB_OUTPUT"; echo "::notice::pages build_type=$t"
           gh api "repos/$GITHUB_REPOSITORY/pages" -q '"::notice::bron " + (.source.branch // "-") + " " + (.source.path // "-")' || true
   publiceer:
-    needs: [build, pages-instelling]
+    needs: [build, test, pages-instelling]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.pages-instelling.outputs.type == 'workflow'
     runs-on: ubuntu-24.04
     permissions: { pages: write, id-token: write }
