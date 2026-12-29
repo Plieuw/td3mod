@@ -13,6 +13,8 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi
       - run: sh tests/extern.sh
       - run: python3 firmware/build.py extern/td3-re/fw/td3_1.3.7_official.syx
+      - name: PLAY keyboard LEDs (latch + RAM)
+        run: node tests/playled.mjs
       - run: pip install --break-system-packages -q playwright && playwright install --with-deps chromium
       - run: python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx
       - name: emulatortests, tegelijk (opslag gebruikt de uitvoer van invoer)

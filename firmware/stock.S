@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT */
 #define AT(name, addr) .global name ; .type name, %function ; .thumb_set name, addr
 AT(st_dispatch, 0x08004fd9)
+AT(st_led_status, 0x0800818d)
 AT(st_ee_raw, 0x08004995)
 AT(st_delay, 0x080034d9)
 AT(st_ee_read, 0x08003ae9)

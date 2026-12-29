@@ -23,7 +23,7 @@ orig=decode(open(sys.argv[1],'rb').read())
 FLAGS='-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -fno-caller-saves -fno-tree-tail-merge --param=gcse-cost-distance-ratio=30 -fno-section-anchors -fno-tree-loop-im'.split()
 LIMIT=0x0800fc00
 MAX_PADDED=(LIMIT-B-len(orig)-1)&~3
-hooks='hk_dispatch hk_boot hk_step_note hk_first_note hk_load hk_rand hk_copy hk_note_on hk_first_on hk_note_leg hk_step_end hk_fast hk_main hk_ring hk_half hk_ee_write cc_cfg'.split()
+hooks='hk_led hk_dispatch hk_boot hk_step_note hk_first_note hk_load hk_rand hk_copy hk_note_on hk_first_on hk_note_leg hk_step_end hk_fast hk_main hk_ring hk_half hk_ee_write cc_cfg'.split()
 lto=['-flto=1',*['-Wl,-u,'+h for h in hooks]]
 variants=[[], ['-Oz'],lto,lto+['-Oz'],lto+['-fno-inline-functions-called-once'],lto+['-Oz','-fno-inline-functions-called-once']]
 switches=[
@@ -91,6 +91,7 @@ def br(at,to,link):
 def put(at,old,new):
     assert img[at-B:at-B+len(old)]==old,(hex(at),img[at-B:at-B+len(old)].hex(),old.hex()); img[at-B:at-B+len(new)]=new; patches.append([at-B,old.hex(),new.hex()])
 def call(at,frm,to): put(at,br(at,frm,True),br(at,sym[to],True))
+call(0x800377a,0x800818c,'hk_led') # after stock LED refresh, before comparison/latch
 call(0x8008802,0x8004fd8,'hk_dispatch'); call(0x800b4f4,0x80040e4,'hk_boot')
 call(0x8008044,0x800767c,'hk_step_note'); call(0x8007f5e,0x800767c,'hk_first_note'); call(0x800395c,0x8003ae8,'hk_load')
 call(0x8005152,0x80076fc,'hk_rand'); call(0x80051a4,0x80076fc,'hk_rand'); call(0x8005aa8,0x8003060,'hk_copy')

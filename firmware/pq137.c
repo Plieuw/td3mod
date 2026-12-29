@@ -9,6 +9,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef volatile
 #define M32(a) (*(v32 *)(a))
 /* Stock functions, see stock.S for addresses. */
 extern void st_dispatch(void);
+extern void st_led_status(void);
 extern void st_ee_raw(u32, u32, const u8 *, u32);
 extern void st_delay(u32);
 extern void st_ee_read(u32, u8 *, u32);
@@ -976,11 +977,8 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         S.open = S.pos = S.nidx = S.tm_state = 0;
     }
     /* DOWN or UP + key outside step entry: punch-in, on while the key is held */
-    int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : PLAYING ? 4 : 0;
-    /* Save keyboard lamps once on entry; keep the other lamps live. */
-    if (lv && !S.held) S.ledsv = LEDS & KEYS_LED;
-    if (!lv && S.held) LEDS = (LEDS & ~KEYS_LED) | S.ledsv;
-    S.held = (u8)lv;
+    int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : 0;
+    S.held = (u8)(lv ? lv : ok && PLAYING ? 4 : 0);
     if (S.tm_n < 1000) S.tm_n++;
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
@@ -989,7 +987,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         if (s == 3) {
             S.own &= ~bit;
             ev = 1;
-            if (S.in ? down(id) : ok && live_down(id, lv & 3)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
+            if (S.in ? down(id) : ok && live_down(id, lv)) { S.own |= bit; if (KEY(id) == 3) KEY(id) = 4; }
         } else if (S.own & bit) {
             if (s == 1) {
                 KEY(id) = 0; S.own &= ~bit; ev = 1;
@@ -1014,6 +1012,15 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         else if (S.lshow == 2) { LEDS = S.ledsv; S.lshow = 0; }
     } else if (S.in && (ev || S.open)) leds();
     st_dispatch();
+}
+
+/* Stock recomputes pattern LEDs every 20 ms, after key dispatch. Hook the
+ * last status-lamp update, before its LED comparison and physical latch.
+ * Use the fresh stock word, so the status lamps and STOP restore normally. */
+void hk_led(void)
+{
+    st_led_status();
+    u32 lv = S.held;
     if (lv) {
         u32 k = lv == 1 ? S.pkd : lv == 2 ? (S.queued ? S.queued : S.hit ? S.hit : S.pku) : S.con ? 4u + S.cur % 12u : 0;
         if (lv == 4 && k == 4 && S.cur >= 36) k = 16;
