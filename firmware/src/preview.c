@@ -16,7 +16,7 @@ static void cutoff_both(int on, u32 v) /* the filter and MIDI */
 static void preview_filter(void) /* a slide has no next note yet and stays where it is */
 {
     move_start(S.ed_move, S.ed_cut, S.ed_cut);
-    cutoff_both(S.filter_on, filter_level(0, 0, step_ticks()));
+    cutoff_both(S.filter_on, filter_level(0, step_ticks()));
 }
 static void preview(void)
 {
@@ -24,6 +24,7 @@ static void preview(void)
     punch_wait();
     S.vib = S.ed_vib;
     S.lfo = S.ed_lfo;
+    S.lfo_depth = S.ed_lfo_depth;
     repeats_stop();
     if (S.preview) { st_note_off(S.midi_note); if (S.ed_sub) gate_off(); }
     st_set_note(note);
@@ -47,7 +48,7 @@ static void quiet(void) /* everything the add-on does to the sound back to stock
     if (S.vib) pitch(0);
     S.vib = 0;
     modulate(0, 0);
-    S.move = MOVE_NONE; S.mv_from = 0; S.lfo_step = 0;
+    S.move = MOVE_NONE; S.mv_from = 0; S.lfo_phase = 0;
     cutoff_both(0, 0);
 }
 static void preview_stop(void)

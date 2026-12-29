@@ -14,10 +14,10 @@ static void tone_now(int fx) /* fx = 0: the effect stays, so leave its carrier a
     if (!PLAYING || !S.note) return;
     punch_wait();
     if (fx) modulate(S.note, fx_of(S.note_ix));
-    cutoff(S.filter_on, filter_level(S.lfo_step, S.since, step_ticks()));
+    cutoff(S.filter_on, filter_level(S.since, step_ticks()));
 }
 static void live_fx(u32 key) { S.live_fx_key = (u8)key; tone_now(1); }
-static void live_lfo(u32 rate) { S.live_lfo = (u8)rate; S.filter_on |= rate; tone_now(0); } /* 1 = one bar */
+static void live_lfo(u32 speed) { S.live_lfo = (u8)speed; S.filter_on |= speed; tone_now(0); }
 static void live_sub(u32 key)
 {
     S.live_sub_key = (u8)key;
@@ -28,7 +28,7 @@ static int live_down(u32 id, int mode) /* 1 = keep this key from stock */
 {
     if (IS_NOTE_KEY(id)) {
         u32 semi = id - K_LOW_C, old = mask_seq();
-        if (mode == LIVE_FX && id == K_LOW_CIS && held(K_UP)) live_lfo(1);
+        if (mode == LIVE_FX && id == K_LOW_CIS && held(K_UP)) live_lfo(LFO_16);
         else if (mode == LIVE_FX) live_fx(id);
         else if (mode == LIVE_SUB && !(BLACK_KEYS >> semi & 1u)) live_sub(id);
         else if (mode == LIVE_SUB) { if (PLAYING) S.hit_next = (u8)id; }
@@ -62,10 +62,10 @@ static void live_end(u32 id) /* also when step entry started in the meantime */
 void hk_led(void)
 {
     st_led_status();
-    u32 mode = S.live, key = S.live_fx_key;
+    u32 mode = S.live, key = S.live_fx_key, hit = S.hit_next ? S.hit_next : S.hit, note = S.note;
     if (mode <= LIVE_IDLE) return;
-    if (mode == LIVE_SUB) key = S.hit_next ? S.hit_next : S.hit ? S.hit : S.live_sub_key;
-    if (mode == LIVE_PLAY) key = !S.sounding ? 0 : S.note >= 36 && S.note % 12u == 0 ? K_HIGH_C : K_LOW_C + S.note % 12u;
+    if (mode == LIVE_SUB) key = hit ? hit : S.live_sub_key;
+    if (mode == LIVE_PLAY) key = !S.sounding ? 0 : note >= 36 && note % 12u == 0 ? K_HIGH_C : K_LOW_C + note % 12u;
     LEDS = (LEDS & ~LED_KEYS) | (key ? LED_KEY(key - K_LOW_C) : 0);
 }
 static void live_begin(int mode) /* stock's own keys are kept, and back at once when it ends */

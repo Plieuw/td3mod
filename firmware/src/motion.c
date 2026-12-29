@@ -9,7 +9,30 @@ static u32 step_ticks(void) /* length of a step in 100 us */
     return clocks * (PAT_TRIPLET ? 8u : 6u) / 16800u;
 }
 static u32 step_kind(u32 step) { u32 m = PAT_MASKS >> step; return m & 0x10000u ? REST : m & 1u ? NOTE : TIE; }
-static u32 lfo_rate(void) { return S.live_lfo ? S.live_lfo : S.lfo; }
+
+/* ---- LFO: there is one, and it always runs on. A note only sets how fast it goes from there
+ * and how much of it is heard; under a note without LFO it goes on silently at the last speed. ---- */
+#define LFO_CYCLE 384u  /* a multiple of all speeds, so it never drifts from the steps */
+#define LFO_16 8u       /* index of 16 steps */
+#define LFO_HALF 7u     /* depth */
+static const u8 lfo_steps[] = { 16, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128 }; /* per cycle; [0]: none chosen yet */
+#define LFO_MAX (sizeof lfo_steps - 1u)
+static u32 lfo_speed(void) { return S.live_lfo ? S.live_lfo : S.lfo; } /* 0 = not heard */
+static u32 lfo_period(void)
+{
+    u32 speed = lfo_speed();
+    if (speed) S.lfo_last = (u8)speed;
+    return lfo_steps[S.lfo_last];
+}
+static void lfo_advance(void) { S.lfo_phase = (u16)((S.lfo_phase + LFO_CYCLE / lfo_period()) % LFO_CYCLE); } /* one step */
+static u32 lfo_level(u32 pos, u32 len) /* triangle, starts closed at START; 0..CUT_MAX in 1/16 */
+{
+    u32 steps = lfo_period(), cycle = LFO_CYCLE * len;
+    if (!PLAYING) pos = S.ticks % (steps * len);
+    u32 at = (S.lfo_phase * len + LFO_CYCLE / steps * pos) % cycle;
+    if (at > cycle / 2u) at = cycle - at;
+    return (S.lfo_depth ? S.lfo_depth : LFO_HALF) * (CUT_MAX * 16u / 13u) * (at / (len * 3u / 4u)) / 256u;
+}
 
 static u32 cut_level(u32 cut) { return cut ? ((cut - 1u) * CUT_MAX + 6u) / 12u : 0; }
 static void move_start(u32 move, u32 cut, u32 next) /* next: cutoff to slide to */
@@ -20,7 +43,7 @@ static void move_start(u32 move, u32 cut, u32 next) /* next: cutoff to slide to 
     S.mv_step = 0; S.mv_steps = 1; S.mv_last = 0;
     S.mv_from = (u8)from;
     S.mv_to = (u8)(move == MOVE_SLIDE ? cut_level(next) : move == MOVE_OPEN ? CUT_MAX : 0);
-    S.filter_on = cut || move || lfo_rate();
+    S.filter_on = cut || move || lfo_speed();
 }
 static u32 stored_cut(u32 n) { return get_max(S.x.cut, n, 4, 13); }
 static void move_note(u32 n) /* note n of the pattern starts at SEQ_STEP */
@@ -42,10 +65,10 @@ static const u8 ring_times[] = { 2, 3, 4, 6, 8, 12 };   /* the next indexes: onl
 #define SUB_MAX (RING + sizeof ring_times - 1u)
 #define SUB_CC_MAX 4u                                   /* the last one with a CC per repeat (8 repeats) */
 
-/* opening of the filter, 0..CUT_MAX in 1/16, pos of len ticks into the given step */
-static u32 filter_level(u32 step, u32 pos, u32 len)
+/* opening of the filter, 0..CUT_MAX in 1/16, pos of len ticks into the step */
+static u32 filter_level(u32 pos, u32 len)
 {
-    u32 v = S.mv_from * 16u, rate = lfo_rate(), sub = S.rep_sub;
+    u32 v = S.mv_from * 16u, sub = S.rep_sub;
     if (pos > len) pos = len;
     if (S.move) {
         u32 i, total;
@@ -60,19 +83,14 @@ static u32 filter_level(u32 step, u32 pos, u32 len)
         int part = i >= total ? 256 : (int)(i * 256u / total);
         v += (u32)((S.mv_to - S.mv_from) * part / 16);
     }
-    if (rate) { /* triangle, closed at START and running on under every note; a bar is 16 steps or 12 triplets */
-        static const u8 depth[4] = { 40, 80, 20, 40 };
-        u32 per = ((PAT_TRIPLET ? 12u : 16u) << (rate - 1u)) * len;
-        u32 p = (PLAYING ? step * len + pos : S.ticks) % per * 512u / per;
-        v += depth[S.x.depth >> 2 & 3u] * 16u * (p > 256u ? 512u - p : p) / 256u;
-    }
+    if (lfo_speed()) v += lfo_level(pos, len);
     return v > CUT_MAX * 16u ? CUT_MAX * 16u : v;
 }
 
 static void motion_tick(void) /* main loop, about every ms, step interrupt masked */
 {
     if (punch_has_cv()) return;
-    int moves = S.move || lfo_rate();
+    int moves = S.move || lfo_speed();
     if (!S.vib) {
         if (S.pitch_per && PITCH_CV != S.pitch_set) pitch(0); /* stock moved it: pitch bend */
         if (!moves) return;
@@ -84,7 +102,7 @@ static void motion_tick(void) /* main loop, about every ms, step interrupt maske
     }
     if (!moves) return;
     if (S.preview) { pos %= len; if (S.move > MOVE_SLIDE && S.rep_sub) pos = S.rep_edge ? pos | 1u : 0; }
-    u32 v = filter_level(S.lfo_step, pos, len);
+    u32 v = filter_level(pos, len);
     cutoff(1, v);
     /* one controller at a time, so a note never waits for more than one message */
     if (++S.cc_wait < 6 || !usb_ready()) return;

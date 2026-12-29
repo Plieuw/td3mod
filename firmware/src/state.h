@@ -1,17 +1,18 @@
 /* All RAM of the add-on: S, at 0x20001a20 (addon.ld), from the top of the stock stack up. */
 
 /* What the add-on stores with a pattern. EEPROM: cut in the 8 bytes stock leaves free behind the
- * pattern, sub up to and including punch as one record of 32 bytes, lfo and its check as a second. */
+ * pattern, sub up to and including punch as one record of 32 bytes, the LFO and its check as a second. */
 struct extras {
     u8 cut[8];     /* per note 4 bits: cutoff, 0 = none, 1..13 */
     u8 sub[8];     /* per note 4 bits: subdivision or ring modulation, see sub_count */
     u8 fx[8];      /* per note 4 bits: oscillator or filter modulation, see fx_ratio */
     u8 move[4];    /* per note 2 bits: cutoff movement, MOVE_ */
-    u8 depth;      /* bits 2-3 LFO depth, whole pattern; 0-1 LFO rate of older versions; 4-7 check of vib and punch */
-    u8 check;      /* of sub up to and including depth */
+    u8 marks;      /* bits 4-7 check of vib and punch; bits 0-3 only in older versions: LFO of the whole pattern */
+    u8 check;      /* of sub up to and including marks */
     u8 vib[2];     /* per note 1 bit: vibrato */
     u8 punch[8];   /* per note 4 bits: bits 0-1 ACCENT level, bits 2-3 SLIDE level */
-    u8 lfo[4];     /* per note 2 bits: off, 1, 2 or 4 bars */
+    u8 lfo[8];     /* per note 4 bits: speed, 0 = off, see lfo_steps */
+    u8 lfo_depth[8]; /* per note 4 bits: 1..13 */
     u8 lfo_check;
 };
 enum { MOVE_NONE, MOVE_SLIDE, MOVE_OPEN, MOVE_CLOSE };
@@ -28,21 +29,20 @@ struct state {
     u8 fresh;                  /* nothing entered yet, the old pattern is still there */
     u8 open;                   /* a note key is held */
     u8 time_state;             /* TIME_ */
-    u8 lfo_view;               /* the lights show the LFO: 1 asked for, 2 on */
+    u8 lfo_view;               /* the lights show the LFO: 1 speed, 2 depth */
     u8 pos;                    /* step to be entered next */
     u8 notes;                  /* entered so far */
+    u8 octave_key;             /* DOWN / UP pressed and not yet used with a key */
+    u8 tap_key;                /* ACCENT / SLIDE pressed and not yet used with a key */
     /* the note being entered or, once released, the last one entered */
     u8 ed_acc;
     u8 ed_len;                 /* in steps */
-    u8 ed_cut;
+    u8 ed_slide;
     /* letting it hear */
     volatile u8 preview;       /* step entry lets a note sound */
     /* the sounding note */
-    volatile u8 note;          /* sounding note */
-    u8 note_ix;                /* number of the sounding note in the pattern */
     u8 sounding;               /* the step is not a rest */
-    u8 lfo;                    /* of the sounding note */
-    volatile u8 lfo_step;      /* steps since START, position of the LFO */
+    volatile u8 vib;           /* of the sounding note */
     /* cutoff movement and filter */
     volatile u8 move;          /* of the sounding note, MOVE_ */
     volatile u8 mv_step;       /* steps into the movement */
@@ -57,16 +57,18 @@ struct state {
     /* punch */
     volatile u8 punch_t;       /* 100 us since the start of a punch, 0 = none */
     /* MIDI */
-    volatile u8 cc_last;
     volatile u8 cc_next;       /* controller to be sent next, 0 = none */
+    volatile u8 midi_note;
+    volatile u8 midi_vel;
+    volatile u8 cc_on;         /* the receiver has a cutoff from us */
     /* punch-in FX */
     u8 live_punch;             /* 0x80 + punch for every note */
-    u8 live_lfo;               /* LFO rate for every note */
     volatile u8 hit;           /* key of the one-shot in this step */
     volatile u8 hit_next;      /* key of the one-shot waiting for a note */
     /* ---- 16 and 32 bits ---- */
     volatile u16 since;        /* 100 us since the start of the step or preview */
     volatile u16 step_len;     /* last step measured, for an external clock */
+    u16 lfo_phase;             /* of the one LFO at the start of the step, 0..LFO_CYCLE */
     u16 mv_last;               /* since at the last motion_tick */
     volatile u16 rep_len;      /* step length for the repeats, 100 us */
     u16 hold;                  /* key scans since TIME, ACCENT or SLIDE was pressed */
@@ -85,22 +87,24 @@ struct state {
     /* ---- the other bytes ---- */
     /* step entry */
     u8 open_key;               /* the note key held */
-    u8 octave_key;             /* DOWN / UP pressed and not yet used with a key */
-    u8 tap_key;                /* ACCENT / SLIDE pressed and not yet used with a key */
     /* the note being entered or, once released, the last one entered */
+    u8 ed_cut;
     u8 ed_semi;                /* 0..12 */
     signed char ed_oct;
-    u8 ed_slide;
     u8 ed_sub;
     u8 ed_fx;
     u8 ed_move;
     u8 ed_vib;
     u8 ed_lfo;
+    u8 ed_lfo_depth;
     u8 ed_punch;
     /* letting it hear */
     u8 released;               /* preview: key is up, the note may end */
     /* the sounding note */
-    volatile u8 vib;           /* of the sounding note */
+    volatile u8 note;          /* sounding note */
+    u8 note_ix;                /* number of the sounding note in the pattern */
+    u8 lfo;                    /* speed for the sounding note, 0 = it hears no LFO */
+    u8 lfo_depth;              /* same */
     /* cutoff movement and filter */
     u8 mv_from;
     u8 mv_to;
@@ -111,15 +115,15 @@ struct state {
     /* punch */
     u8 punch;                  /* running punch */
     /* MIDI */
-    volatile u8 midi_note;
-    volatile u8 midi_vel;
-    volatile u8 cc_on;         /* the receiver has a cutoff from us */
+    volatile u8 cc_last;
+    u8 lfo_last;               /* speed at which it runs on under notes without LFO */
     u8 cc_val;
     u8 cc_wait;
     /* punch-in FX */
+    u8 live_lfo;               /* LFO speed for every note */
     u8 live_fx_key;            /* held with DOWN, 0 = none */
     u8 live_sub_key;           /* held with UP */
-    u32 spare[4];              /* room for new fields: x keeps its place */
+    u32 spare[2];              /* room for new fields: x keeps its place */
     struct extras x; /* 0x20001a98, read by the tests */
     struct extras clip;        /* copied */
 };

@@ -86,13 +86,13 @@ static void check_storage(u32 seed)
     reset();
     PAT_MASKS = 1;
     for (u32 i = 0; i < sizeof S.x; i++) { seed = seed * 1664525u + 1013904223u; ((u8 *)&S.x)[i] = (u8)(seed >> 24); }
-    S.x.depth &= 15;
+    S.x.marks = 0;
     struct extras x = S.x;
     hk_ee_write(addr, (const u8 *)PAT_ADDR, PAT_SIZE);
     clear_extras();
     hk_load(addr, pat, PAT_SIZE);
-    assert(!memcmp(&S.x, &x, offsetof(struct extras, depth)) && (S.x.depth & 15) == x.depth);
-    assert(!memcmp(S.x.vib, x.vib, 2 + 8 + 4));
+    assert(!memcmp(&S.x, &x, offsetof(struct extras, marks)));
+    assert(!memcmp(S.x.vib, x.vib, 2 + 8 + 16));
     /* kopieren, ander patroon, plakken: meteen in het werkgeheugen en ook bewaard */
     x = S.x;
     FN_HELD = 1; hk_copy(); clear_extras();
@@ -106,11 +106,58 @@ static void check_storage(u32 seed)
     ee[bad] ^= 1;
     hk_load(addr, pat, PAT_SIZE);
     for (u32 i = 0; i < sizeof x.sub; i++) assert(!S.x.sub[i] && !S.x.fx[i]);
-    assert(!memcmp(S.x.cut, x.cut, 8) && !memcmp(S.x.lfo, x.lfo, 4));
+    assert(!memcmp(S.x.cut, x.cut, 8) && !memcmp(S.x.lfo, x.lfo, 16));
+}
+
+/* een patroon van de vorige versie: 1, 2 of 4 maten per noot, diepte voor het hele patroon */
+static void check_old_lfo(void)
+{
+    static const u8 speed[4] = { 0, 8, 10, 11 }, depth[4] = { 7, 13, 4, 7 };
+    u8 pat[PAT_SIZE];
+    for (u32 d = 0; d < 4; d++) for (u32 rec = 0; rec < 2; rec++) {
+        reset(); memset(ee, 0xff, sizeof ee); memset(ee + 0x2800, 0, 32);
+        ee[0x2814] = (u8)(d << 2 | 2); ee[0x2815] = checksum(ee + 0x2800, 21); ee[0x2818] = checksum(ee + 0x2816, 2);
+        if (rec) { memset(ee + 0x3200, 0xe4, 4); ee[0x3204] = checksum(ee + 0x3200, 4); } /* 0, 1, 2, 3 */
+        hk_load(0, pat, PAT_SIZE);
+        for (u32 n = 0; n < 16; n++) assert(get(S.x.lfo, n, 4) == speed[rec ? n & 3 : 2] && get(S.x.lfo_depth, n, 4) == depth[d]);
+    }
+}
+
+/* er is een LFO: hij springt nooit, ook niet als elke noot een andere snelheid heeft, en loopt niet weg */
+static void check_lfo(void)
+{
+    const u32 len = 1250;
+    reset(); PLAYING = 1; S.lfo_depth = 13;
+    u32 last = 0, m = 99;
+    for (u32 step = 0; step < 20000; step++) {
+        m = m * 1664525u + 1013904223u;
+        if (step) lfo_advance();
+        S.lfo = (u8)(1 + (m >> 16) % LFO_MAX);
+        assert(!filter_level(0, len) == !lfo_level(0, len));
+        u32 now = lfo_level(0, len), end = lfo_level(len - 1, len);
+        assert((now > last ? now - last : last - now) <= 12);
+        S.lfo = 0; S.move = 0; assert(filter_level(m % len, len) == 0); /* niet ingesteld: niets te horen */
+        S.lfo = S.lfo_last;
+        last = end;
+    }
+    /* elke snelheid: precies zoveel steps per golf, ook onder noten zonder LFO */
+    for (u32 speed = 1; speed <= LFO_MAX; speed++) {
+        reset(); PLAYING = 1; S.lfo_depth = 13; S.lfo = (u8)speed;
+        u32 steps = lfo_steps[speed];
+        lfo_level(0, len); assert(S.lfo_last == speed);
+        for (u32 i = 1; i <= steps * 100; i++) {
+            S.lfo = (i & 1) ? 0 : (u8)speed;
+            lfo_advance();
+            assert(!S.lfo_phase == !(i % steps));
+        }
+        S.lfo_phase = 0; S.lfo = (u8)speed;
+        if (steps == 1) assert(lfo_level(len / 2, len) > 1250);
+    }
 }
 
 int main(void)
 {
+    check_old_lfo(); check_lfo();
     u32 gates = 0, switches = 0, m = 1234567;
     for (u32 len = 48; len <= 60000; len += 137) {
         for (u32 n = 2; n <= 12; n++, gates++) check_gate(len, n, 0);

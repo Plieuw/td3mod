@@ -20,8 +20,9 @@ Zet MODE op PATTERN WRITE, stop de sequencer en druk op PITCH MODE. De eerste no
 | + DOWN vasthouden + toets | Klokeffect, zie hieronder |
 | + DOWN en UP samen | Vibrato aan / uit, één golf per step |
 | + FUNCTION + SLIDE | Cutoffbeweging: geen, slide, open, dicht |
-| + FUNCTION + ACCENT | LFO op de cutoff van deze noot: uit, 1, 2 of 4 maten |
-| FUNCTION + TIME MODE | Diepte van de LFO, voor het hele patroon: midden, vol, klein |
+| + FUNCTION + ACCENT | Tikken: volgende LFO-snelheid van deze noot |
+| + FUNCTION + ACCENT vasthouden + toets | LFO-snelheid van deze noot, C = uit |
+| + FUNCTION + TIME MODE vasthouden + toets | LFO-diepte van deze noot, C = klein t/m hoge C = vol (tikken: 4, 7, 10, 13 van de 13) |
 | Noot los, dan UP + toets | Subdivision van de laatst ingevoerde noot |
 | Noot los, dan FUNCTION + toets | Cutoff van de laatst ingevoerde noot |
 | + TIME MODE of WRITE/NEXT tikken | Tie: per tik 1/16 langer |
@@ -59,13 +60,19 @@ Het zijn alleen octaven en kwinten, zodat het in majeur en mineur past. In patro
 
 Gewone subdivisions (2, 3, 4, 8 en 12) hebben nu een gate van 25% van elke herhaling, in plaats van 50%; de laatste gate bij slide blijft open. Onverdeelde noten zijn ongewijzigd. Bij ringmodulatie schakelt de gate 50/50 en gaat de gate in het laatste achtste van de noot dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
 
-Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in ongebruikte delen van de EEPROM (0x2800 en 0x3200), los van het patroon. SynthTribe bewaart ze niet.
+Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in ongebruikte delen van de EEPROM (0x2800, 0x3200 en 0x3400), los van het patroon. SynthTribe bewaart ze niet.
 
 ## Cutoffbeweging en LFO
 
 FUNCTION + SLIDE kiest per noot: slide naar de cutoff van de volgende noot, open (naar 80) of dicht (naar 0; zonder eigen cutoff vanaf 80). Met subdivisions, tot en met 12, krijgt elke herhaling een eigen stand. Alles gaat ook via de cutoff-CC's naar buiten. FUNCTION + SLIDE, ACCENT en TIME MODE werken ook na het loslaten, op de laatste noot.
 
-De LFO zet je per noot aan en hoor je alleen op die noten. De golf zelf loopt door, ook onder de andere noten en rusten, dus een noot valt in waar de golf op dat moment is. Hij begint dicht bij START. Zonder START, in PITCH MODE, loopt hij door op het huidige tempo. De diepte geldt voor het hele patroon; een nieuw patroon zet die terug op midden. Patronen van een vorige versie houden hun LFO op elke noot.
+Er is één LFO en die loopt altijd door. Per noot kies je hoe snel hij gaat en hoeveel je ervan hoort. Bij een andere snelheid gaat de golf verder waar hij was. Een noot zonder LFO hoort niets; de golf loopt daar stil door op de laatst gebruikte snelheid. Hij begint dicht bij START.
+
+| Toets | C | C# | D | D# | E | F | F# | G | G# | A | A# | B | hoge C |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Steps per golf | uit | 1 | 2 | 3 | 4 | 6 | 8 | 12 | 16 | 24 | 32 | 64 | 128 |
+
+Kies je alleen een snelheid, dan krijgt de noot de halve diepte; kies je alleen een diepte, dan 16 steps. In PITCH MODE loopt de LFO door op het huidige tempo. Patronen van een vorige versie houden hun LFO: 1, 2 en 4 maten worden 16, 32 en 64 steps.
 
 ## Vibrato
 
@@ -112,7 +119,7 @@ Buiten PITCH MODE:
 
 - DOWN + toets: oscillatoreffect (wit) of filtereffect (zwart), zolang de toets vast is.
 - UP + witte toets: subdivision of ringmodulatie, zolang de toets vast is. C = tijdelijk geen subdivision; D/E/F = 2/4/8; G/A/B/hoge C = ring 2/4/8/12.
-- DOWN + UP + C#: de doorlopende live-LFO van 1 maat, zolang C# vast is.
+- DOWN + UP + C#: de doorlopende live-LFO van 16 steps, zolang C# vast is.
 
 Start en loslaten van een witte toets werken direct op het lopende step-raster. Je kunt een DOWN-effect en een witte UP-toets tegelijk vasthouden. De UP- of DOWN-knop hoeft niet ingedrukt te blijven.
 
@@ -184,6 +191,8 @@ node tests/vibrato.mjs
 node tests/punch.mjs
 node tests/punchmix.mjs
 node tests/lfo.mjs
+node tests/lfosnel.mjs
+node tests/lfostil.mjs
 node tests/lfolive.mjs
 node tests/oneshot.mjs
 node tests/playled.mjs

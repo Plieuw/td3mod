@@ -61,7 +61,7 @@ static void repeats_midi(void) /* main loop */
     if (S.rep_on_due && (PLAYING || S.preview)) {
         if (NOTE_ON) add_off(&t);
         if (S.move > MOVE_SLIDE && S.rep_sub <= SUB_CC_MAX) {
-            u32 v = filter_level(S.lfo_step, 1, step_ticks());
+            u32 v = filter_level(1, step_ticks());
             cutoff(1, v);
             add_cutoff(&t, 1, v);
         }

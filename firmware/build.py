@@ -14,7 +14,7 @@ LIMIT = 0x0800fc00       # hierachter staat iets van Behringer: nooit verleggen
 STOCK_SIZE, STOCK_SHA = 45764, 'c9c90f71'
 # De -fno-vlaggen maken deze code kleiner; gemeten.
 FLAGS = '''-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -Werror -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access
- -fno-move-loop-invariants -fno-forward-propagate -fno-jump-tables -fno-schedule-insns2 --param=gcse-cost-distance-ratio=30'''.split()
+ -fno-move-loop-invariants -fno-forward-propagate -fno-jump-tables -fno-schedule-insns2 -fno-tree-dominator-opts -fno-section-anchors -fno-reorder-blocks --param=gcse-cost-distance-ratio=30'''.split()
 
 
 def decode(syx):

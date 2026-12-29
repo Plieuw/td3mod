@@ -1,7 +1,7 @@
 // LFO live: DOWN + UP + C# vasthouden tijdens het afspelen
 import {boot,midi,hang,ok,finish} from './bord.mjs';
 const b=await boot(),{fine}=b;
-const T0=b.timers[0x40012c00],pwm=()=>T0.chcv[0],lo=pwm(),amp=(0x1a3f-lo)*40/127;
+const T0=b.timers[0x40012c00],pwm=()=>T0.chcv[0],lo=pwm(),amp=(0x1a3f-lo)*43/127;
 const step=()=>b.u32(0x20000420);
 const FN=k=>{b.dn(3);b.tap(k);b.up(3)},play=()=>{b.dn(1);fine(75);b.setKey(1,0)},stop=()=>{b.dn(1);b.ms(80);b.up(1);b.ms(80)};
 const rec=ms=>{const r=[];for(let i=0;i<ms;i++){fine(1);r.push({v:pwm()-lo,s:step()})}return r};

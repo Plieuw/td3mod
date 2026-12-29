@@ -16,24 +16,25 @@ static u32 hit_punch(u32 punch)
     return punch;
 }
 
-static void play(u32 note, u32 n, u32 step)
+static void play(u32 note, u32 n)
 {
     punch_wait();
     S.rep_count = 0;              /* the previous step must not fire into the new note */
     if (S.ring_on) ring_stop();   /* slide out of a ring: stock sets the gate right after this */
     S.note = (u8)note; S.note_ix = (u8)n;
     S.vib = (u8)get(S.x.vib, n, 1);
-    S.lfo = (u8)get(S.x.lfo, n, 2);
+    S.lfo = (u8)get(S.x.lfo, n, 4);
+    S.lfo_depth = (u8)get(S.x.lfo_depth, n, 4);
     move_note(n);
-    S.filter_start = (u16)filter_level(step, 0, step_ticks());
+    S.filter_start = (u16)filter_level(0, step_ticks());
     st_set_note(note);
     modulate(note, fx_of(n));
     cutoff(S.filter_on, S.filter_start);
     S.hit = S.hit_next; S.hit_next = 0;
     punch_start(note, hit_punch(S.live_punch ? S.live_punch : get(S.x.punch, n, 4)));
 }
-void hk_first_note(u32 note) { S.lfo_step = 0; S.ticks = 0; play(note, 0, 0); } /* START */
-void hk_step_note(u32 note) { play(note, SEQ_NOTE, S.lfo_step + 1u); } /* the step itself counts from hk_step_end */
+void hk_first_note(u32 note) { S.lfo_phase = S.lfo_last = 0; S.ticks = 0; play(note, 0); } /* START */
+void hk_step_note(u32 note) { lfo_advance(); play(note, SEQ_NOTE); }
 
 void hk_note_on(u32 note, u32 vel) { note_out(note, vel, 0); }
 void hk_note_leg(u32 note, u32 vel) { note_out(note, vel, NOTE_ON != 0); }
@@ -58,7 +59,7 @@ void hk_step_end(void) /* between two steps: the new note is known, the step cou
 {
     u32 kind = step_kind(SEQ_STEP & 15u);
     S.step_len = S.since; S.since = 0; S.mv_last = 0;
-    S.lfo_step = S.lfo_step >= 191u ? 0 : S.lfo_step + 1u; /* a whole number of LFO periods */
+    if (kind != NOTE) lfo_advance(); /* else hk_step_note already did, at the speed of the note before */
     if (kind == REST) { /* a pending note off still goes out */
         repeats_end();
         S.sounding = S.rep_sub = S.hit = 0;

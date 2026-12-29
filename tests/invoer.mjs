@@ -40,7 +40,7 @@ b.tap(23);b.up(8);
 const packed=(addr,n,w)=>b.r8(addr+((n*w)>>3))>>((n*w)&7)&((1<<w)-1);
 const attrs=n=>{const p=b.pat();return [p[1+n],p[0x11+n],p[0x21+n],b.cut()[n],
   packed(0x20001aa0,n,4),packed(0x20001aa8,n,4),packed(0x20001ab0,n,2),
-  packed(0x20001ab6,n,1),packed(0x20001ab8,n,4),packed(0x20001ac0,n,2)]};
+  packed(0x20001ab6,n,1),packed(0x20001ab8,n,4),packed(0x20001ac0,n,4),packed(0x20001ac8,n,4)]};
 const source=attrs(0);
 ok(b.pat()[0x32]==2&&source.slice(3).every(x=>x>0),'source has all per-note extensions '+source);
 midi(b);b.tap(23);

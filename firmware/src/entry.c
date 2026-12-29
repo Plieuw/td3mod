@@ -6,7 +6,8 @@ static int held(u32 id) { return KEY(id) >= 3; }
 #define ATTR(packed, field, width, max) { offsetof(struct extras, packed), offsetof(struct state, field), (width) << 4 | (max) }
 static const u8 attrs[][3] = {
     ATTR(cut, ed_cut, 4, 13), ATTR(sub, ed_sub, 4, SUB_MAX), ATTR(fx, ed_fx, 4, FX_MAX), ATTR(vib, ed_vib, 1, 1),
-    ATTR(punch, ed_punch, 4, 15), ATTR(lfo, ed_lfo, 2, 3), ATTR(move, ed_move, 2, 3)
+    ATTR(punch, ed_punch, 4, 15), ATTR(lfo, ed_lfo, 4, LFO_MAX), ATTR(lfo_depth, ed_lfo_depth, 4, 13),
+    ATTR(move, ed_move, 2, 3)
 };
 enum { ATTR_LOAD, ATTR_STORE, ATTR_CLEAR };
 static __attribute__((noinline, noclone)) void ed_attrs(u32 n, int what)
@@ -130,13 +131,15 @@ static void set_cut(int cut)
     S.ed_cut = (u8)(cut < 1 ? 1 : cut > 13 ? 13 : cut);
     if (S.open) preview_filter(); else edited(); /* a held note only moves the filter */
 }
-static void next_lfo(int depth) /* depth is for the whole pattern, the rate for this note */
+#define TAP_LFO 0x80u /* in tap_key: ACCENT / TIME pressed with FUNCTION */
+static void set_lfo(int depth, u32 key) /* key 1..13, or 0: the next one */
 {
-    if (depth) S.x.depth = (S.x.depth & 8u) ? S.x.depth & 3u : S.x.depth + 4u;
-    else if (S.open || S.notes) S.ed_lfo = (S.ed_lfo + 1u) & 3u;
-    else return;
-    DIRTY = 1;
-    if (!S.lfo_view) S.lfo_view = 1;
+    if (!S.open && !S.notes) return;
+    if (depth) S.ed_lfo_depth = (u8)(key ? key : S.ed_lfo_depth > 12 ? 4 : S.ed_lfo_depth + 3u);
+    else S.ed_lfo = (u8)(key ? key - 1u : S.ed_lfo < LFO_MAX ? S.ed_lfo + 1u : 0);
+    /* the first one chosen brings a usual value for the other */
+    if (!S.ed_lfo_depth) S.ed_lfo_depth = LFO_HALF;
+    if (depth && !S.ed_lfo) S.ed_lfo = LFO_16;
     edited();
 }
 /* a punch with the level of the held button changed: C off, D, E, F and up */
@@ -151,7 +154,13 @@ static u8 punch_level(u32 punch, u32 semi)
 /* ---- keys; the answer of entry_down: keep this key from stock ---- */
 static int fn_down(u32 id) /* with FUNCTION: cutoff; gives 0 if the key does the same as without */
 {
-    if (id == K_ACC || id == K_TIME) { next_lfo(id == K_TIME); return 1; }
+    S.tap_key = 0;
+    if (id == K_ACC || id == K_TIME) { /* LFO speed / depth: with a key, or the next one on release */
+        S.lfo_view = id == K_TIME ? 2 : 1;
+        S.tap_key = (u8)(id | TAP_LFO);
+        return 1;
+    }
+    if (IS_NOTE_KEY(id) && (held(K_ACC) || held(K_TIME))) { set_lfo(held(K_TIME), id - K_LOW_C + 1u); return 1; }
     S.lfo_view = 0;
     if (id == K_SLIDE) { S.ed_move = (S.ed_move + 1u) & 3u; edited(); }
     else if (IS_NOTE_KEY(id)) set_cut((int)(id - K_LOW_C + 1u));
@@ -226,6 +235,7 @@ static void entry_up(u32 id)
         if (id == S.open_key) commit();
         else if (id == S.tap_key) { if (id == K_ACC) S.ed_acc ^= 1; else S.ed_slide ^= 1; preview(); }
     } else if (id >= K_LOW_C) S.released = 1;
+    if (S.tap_key == (id | TAP_LFO)) { S.tap_key = 0; set_lfo(id == K_TIME, 0); }
     if (id == S.octave_key) {
         int oct = S.ed_oct + (id == K_UP ? 1 : -1);
         S.octave_key = 0;
@@ -261,9 +271,9 @@ static void entry_leds(void)
         else if (held(K_UP)) w |= LED_KEY(S.ed_sub ? S.ed_sub + 1u : 0);
         else if (S.open) w |= LED_KEY(S.ed_semi);
     }
-    if (S.lfo_view && fn) { /* rate on C D E F, depth on G A B */
-        static const u8 rate[4] = { 0, 2, 4, 5 }, depth[4] = { 9, 11, 7, 9 };
-        w |= LED_KEY(rate[S.ed_lfo]) | LED_KEY(depth[S.x.depth >> 2 & 3u]) | (S.ed_lfo ? LED_ACC : 0);
+    if (S.lfo_view && fn) {
+        if (S.ed_lfo) w |= LED_ACC;
+        w |= LED_KEY(S.lfo_view == 1 ? S.ed_lfo : S.ed_lfo_depth ? S.ed_lfo_depth - 1u : 0);
     } else if (S.open && !fn) {
         if (S.ed_acc) w |= LED_ACC;
         if (S.ed_slide) w |= LED_SLIDE;
@@ -284,9 +294,5 @@ static void entry_tick(int changed) /* after the keys */
 {
     preview_tick();
     changed |= time_held();
-    if (!S.fresh || S.open) { if (changed || S.open) entry_leds(); }
-    else if (S.lfo_view && held(K_FN)) { /* nothing entered: stock lights, except while setting the LFO */
-        if (S.lfo_view == 1) { S.saved_leds = LEDS; S.lfo_view = 2; }
-        entry_leds();
-    } else if (S.lfo_view == 2) { LEDS = S.saved_leds; S.lfo_view = 0; }
+    if ((!S.fresh || S.open) && (changed || S.open)) entry_leds(); /* nothing entered yet: stock lights */
 }
