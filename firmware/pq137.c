@@ -680,7 +680,7 @@ static void sound(void)
     punch(n, S.npu);
     if (S.nsub) rat_start(S.nsub, step_ticks()); /* preview keeps repeating */
 }
-static void quiet(void) { S.queued = S.hit = S.con = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
+static void quiet(void) { S.queued = S.hit = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
 static void aud_off(void)
 {
     if (!S.aud) return;
@@ -957,7 +957,7 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
     int on = UI == 1 && MODE == 3 && !PLAYING && !TAP;
     if (!on) {
         if (S.in) { S.in = 0; S.open = 0; aud_off(); }
-        if (!PLAYING) quiet();
+        if (!PLAYING) { S.con = 0; quiet(); }
     } else if (!S.in) {
         S.in = S.fresh = 1;
         S.live = S.psub = S.pkd = S.pku = S.pin = S.llfo = 0;
@@ -1000,13 +1000,15 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         else if (S.lshow == 2) { LEDS = S.ledsv; S.lshow = 0; }
     } else if (S.in && (ev || S.open)) leds();
     st_dispatch();
-    int show = lv || (ok && PLAYING);
-    S.held = (u8)show;
-    if (show) {
-        /* Modifiers win; otherwise follow the current discrete sequencer pitch.
-         * Rest: no key; tie: S.cur stays at the held note. */
-        u32 k = lv == 1 ? S.pkd : lv == 2 ? (S.queued ? S.queued : S.hit ? S.hit : S.pku) : S.con ? 4u + S.cur % 12u : 0;
-        if (!lv && k == 4u && S.cur >= 36u) k = 16u; /* upper C */
+    /* 1/2 = live FX; 3 = sequencer pitch. Reuse the display mode byte. */
+    if (!lv && ok && PLAYING) lv = 3;
+    S.held = (u8)lv;
+    if (lv) {
+        u32 k;
+        if (lv == 3) {
+            u32 n = S.cur, p = n % 12u;
+            k = S.con ? 4u + (p ? p : n >= 36u ? 12u : 0u) : 0;
+        } else k = lv == 1 ? S.pkd : S.queued ? S.queued : S.hit ? S.hit : S.pku;
         u32 w = LEDS;
         S.ledsv = w & KEYS_LED;
         LEDS = (w & ~KEYS_LED) | (k ? 0x400000u >> (k - 4u) : 0);

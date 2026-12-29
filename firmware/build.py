@@ -18,8 +18,45 @@ def decode(u):
             out+=bytes(((d[i]>>2&15)<<4)|(d[i+1]>>2&15) for i in range(0,len(d),2))
     return bytes(out)
 orig=decode(open(sys.argv[1],'rb').read())
-subprocess.check_call(['arm-none-eabi-gcc',*'-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -fno-caller-saves -fno-tree-tail-merge --param=gcse-cost-distance-ratio=30 -fno-section-anchors -fno-tree-loop-im'.split(),'-T',str(H/'pq.ld'),str(H/'pq137.c'),str(H/'stock.S'),'-o',str(O/'pq.elf')])
-subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
+# Keep the measured production flags first. If the add-on does not fit,
+# try only compiler size variants; never change the linker or protected flash.
+FLAGS='-mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mno-unaligned-access -Wl,-e,hk_dispatch -fno-jump-tables -fno-reorder-blocks -fno-schedule-insns2 -fno-move-loop-invariants -fno-forward-propagate -fno-guess-branch-probability -fno-ssa-phiopt -fno-tree-dominator-opts -fno-caller-saves -fno-tree-tail-merge --param=gcse-cost-distance-ratio=30 -fno-section-anchors -fno-tree-loop-im'.split()
+LIMIT=0x0800fc00
+MAX_PADDED=(LIMIT-B-len(orig)-1)&~3
+variants=[[], ['-Oz']]
+switches=[
+    '-fno-inline-functions-called-once', '-fno-inline-small-functions',
+    '-fno-ipa-cp', '-fno-ipa-sra', '-fsection-anchors',
+    '-ftree-dominator-opts', '-fcaller-saves', '-ftree-tail-merge',
+    '-ftree-loop-im', '-fguess-branch-probability', '-fssa-phiopt',
+    '-fmove-loop-invariants', '-fforward-propagate', '-freorder-blocks',
+    '-fschedule-insns2', '--param=gcse-cost-distance-ratio=10',
+    '-fno-tree-ter', '-fno-inline'
+]
+for switch in switches:
+    variants.extend([[switch], ['-Oz',switch]])
+for extra in variants:
+    cc=['arm-none-eabi-gcc',*FLAGS,*extra,'-T',str(H/'pq.ld'),
+        str(H/'pq137.c'),str(H/'stock.S'),'-o',str(O/'pq.elf')]
+    result=subprocess.run(cc,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    label=' '.join(extra) or 'production flags'
+    if result.returncode:
+        # Other compile/link errors are not size failures: report immediately.
+        if 'too big' not in result.stdout or 'no data allowed' in result.stdout:
+            sys.exit(result.stdout)
+        print('size retry:',label,flush=True)
+        continue
+    subprocess.check_call(['arm-none-eabi-objcopy','-O','binary','-j','.text',str(O/'pq.elf'),str(O/'pq.bin')])
+    padded=(O/'pq.bin').stat().st_size
+    padded=(padded+3)&~3
+    if padded>MAX_PADDED:
+        print('padded size retry:',label,padded,flush=True)
+        continue
+    if result.stdout: print(result.stdout,end='')
+    print('compiler:',label,'padded payload:',padded,'/',MAX_PADDED,flush=True)
+    break
+else:
+    sys.exit('No compiler size variant fits the protected flash boundary')
 sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',str(O/'pq.elf')],text=True).splitlines()}
 img=bytearray(orig); assert len(img)==45764 and hashlib.sha256(img).hexdigest().startswith('c9c90f71')
 patches=[]
@@ -41,9 +78,10 @@ put(0x8003b06,bytes.fromhex('10b50c46'),br(0x8003b06,sym['hk_ee_write'],False))
 put(0x8008058,bytes.fromhex('7021'),bytes.fromhex('7d21')); put(0x8007f66,bytes.fromhex('7027'),bytes.fromhex('7d27'))
 put(0x800805e,bytes.fromhex('5021'),bytes.fromhex('3f21')); put(0x8007f72,bytes.fromhex('5027'),bytes.fromhex('3f27')) # gewone noten: 63
 add=open(O/'pq.bin','rb').read(); add+=b'\0'*(-len(add)%4)
+if B+len(img)+len(add)>=LIMIT: sys.exit('Padded add-on exceeds safe flash boundary')
 img+=add; open(O/'patched.bin','wb').write(img)
 data=json.dumps({'patches':patches,'add':add.hex(),'cc':sym['cc_cfg']-B,'crcIn':zlib.crc32(orig),'crcOut':zlib.crc32(img)},separators=(',',':'))
 (O/'patch.json').write_text(data)
 maker=(H/'installer.template.html').read_text(encoding='utf-8').replace('/*PATCH*/',data)
 (O/'TD-3-MO-plieuwski-installer.html').write_text(maker,encoding='utf-8')
-print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)))
+print('add-on',len(add),'image',len(img),'end %x'%(B+len(img)),'headroom',LIMIT-B-len(img),'bytes')
