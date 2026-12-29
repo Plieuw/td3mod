@@ -35,6 +35,7 @@ extern void st_gpio_init(void);
 #define FN_COMBO  M32(0x20000368u)
 #define FN_HELD   M32(0x20000378u)
 #define LEDS      M32(0x20000398u)
+#define KEYS_LED  0x7ffc00u /* 13 keyboard LEDs, not the status lamps */
 #define MODE      M8(0x200003d4u)
 #define DIRTY     M32(0x20000408u)
 #define PLAYING   M32(0x20000428u)
@@ -679,7 +680,7 @@ static void sound(void)
     punch(n, S.npu);
     if (S.nsub) rat_start(S.nsub, step_ticks()); /* preview keeps repeating */
 }
-static void quiet(void) { S.queued = S.hit = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
+static void quiet(void) { S.queued = S.hit = S.con = 0; punch_wait(); if (S.vb) pitch(0); S.vb = 0; fx_set(0, 0); S.mk = 0; S.mfrom = 0; S.lstep = 0; both(0, 0); }
 static void aud_off(void)
 {
     if (!S.aud) return;
@@ -906,7 +907,7 @@ static void up(u32 id)
 }
 static void leds(void)
 {
-    u32 w = LEDS & ~(0x7ffc00u | 0x368u);
+    u32 w = LEDS & ~(KEYS_LED | 0x368u);
     int fn = held(K_FN);
     if (S.open || S.nidx) { /* FUNCTION / UP held: show the chosen cutoff / subdivision key */
         if (fn) { if (S.val && !S.lshow) w |= 0x400000u >> (S.val - 1u); w |= (0x20100200u >> (8u * S.nmode) & 0xffu) << 4; }
@@ -964,9 +965,8 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
     }
     /* DOWN or UP + key outside step entry: punch-in, on while the key is held */
     int ok = !(S.in || UI || TAP || held(K_FN)), lv = !ok ? 0 : held(K_DOWN) ? 1 : held(K_UP) ? 2 : 0;
-    if (lv && !S.held) S.ledsv = LEDS;
-    if (!lv && S.held) LEDS = S.ledsv;
-    S.held = (u8)lv;
+    /* Undo only the keyboard overlay before stock or PITCH MODE handles LEDs. */
+    if (S.held) LEDS = (LEDS & ~KEYS_LED) | S.ledsv;
     if (S.tm_n < 1000) S.tm_n++;
     int ev = 0;
     for (u32 id = 0; id < 24; id++) {
@@ -988,10 +988,6 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
             else if (s == 5) KEY(id) = 6;
         }
     }
-    if (lv) {
-        u32 k = lv == 1 ? S.pkd : S.queued ? S.queued : S.hit ? S.hit : S.pku;
-        LEDS = (LEDS & ~0x7ffc00u) | (k ? 0x400000u >> (k - 4u) : 0);
-    }
     if (S.in) {
         aud_tick();
         if (S.tm_state == TIME_PRESSED && S.tm_n >= 80) { /* 400 ms */
@@ -1004,4 +1000,15 @@ void hk_dispatch(void) /* every key scan, between stock scan and stock dispatch 
         else if (S.lshow == 2) { LEDS = S.ledsv; S.lshow = 0; }
     } else if (S.in && (ev || S.open)) leds();
     st_dispatch();
+    int show = lv || (ok && PLAYING);
+    S.held = (u8)show;
+    if (show) {
+        /* Modifiers win; otherwise follow the current discrete sequencer pitch.
+         * Rest: no key; tie: S.cur stays at the held note. */
+        u32 k = lv == 1 ? S.pkd : lv == 2 ? (S.queued ? S.queued : S.hit ? S.hit : S.pku) : S.con ? 4u + S.cur % 12u : 0;
+        if (!lv && k == 4u && S.cur >= 36u) k = 16u; /* upper C */
+        u32 w = LEDS;
+        S.ledsv = w & KEYS_LED;
+        LEDS = (w & ~KEYS_LED) | (k ? 0x400000u >> (k - 4u) : 0);
+    }
 }

@@ -37,6 +37,8 @@ Met WRITE/NEXT kopieer je na het loslaten een noot naar één nieuwe step: toonh
 
 Elke invoer laat de noot horen. Na het loslaten klinkt hij uit op het huidige tempo, zo lang als in het patroon; een rust is stil. BACK laat de noot horen waar je dan op uitkomt.
 
+Tijdens PLAY licht op het toetsenbord de werkelijk gespeelde sequencernoot op. Ties houden de noot-LED vast, rusten maken het toetsenbord donker. Zolang UP of DOWN voor live-FX wordt ingedrukt, toont het toetsenbord de FX-keuze; na loslaten volgt het weer de sequencernoot. FUNCTION en STOP geven de gewone toetsverlichting terug. De noot-LED volgt de discrete toonhoogte, niet de snelle pitch- of ringmodulatie.
+
 De patroonlengte volgt de invoer, tot 16 steps. De CUTOFF-knop blijft werken; een step zet het filter vanaf de knopstand verder open.
 
 ## Subdivisions
