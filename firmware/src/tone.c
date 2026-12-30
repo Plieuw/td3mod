@@ -23,10 +23,18 @@ static void cutoff(int on, u32 v)
 }
 
 static u32 pitch_scale(u32 cv) { return S.pitch_per ? cv * S.pitch_per / PITCH_FULL : cv; }
+/* FM adds fm_off to the pitch, which changes sign at every edge; fm_set is what it wrote last, so
+ * a pitch written by anyone else is taken over as it is */
+static u32 pitch_now(void) { u32 cv = PITCH_CV; return cv == S.fm_set ? cv - (u32)S.fm_off : cv; }
+static void fm(int off) { u32 cv = pitch_now(); S.fm_off = off; PITCH_CV = S.fm_set = cv + (u32)off; }
 static void pitch(int bend) /* the last pitch from stock + bend, at the current carrier */
 {
-    if (PITCH_CV != S.pitch_set) S.pitch_base = (u16)PITCH_CV;
-    PITCH_CV = S.pitch_set = (u16)pitch_scale((u32)(S.pitch_base + bend));
+    irq_off(); /* FM interrupts everything */
+    u32 cv = pitch_now();
+    if (cv != S.pitch_set) S.pitch_base = (u16)cv;
+    S.pitch_set = (u16)pitch_scale((u32)(S.pitch_base + bend));
+    PITCH_CV = S.fm_set = S.pitch_set + (u32)S.fm_off;
+    irq_on();
 }
 
 /* 168 MHz / C1..B1 */
@@ -62,33 +70,6 @@ static void modulate(u32 note, u32 fx) /* after st_set_note(), before cutoff() *
         cutoff(clocks != 0, 0);
         M32(TIM_FILTER + T_UPDATE) = 1;
     }
-}
-
-/* ---- ring modulation: a spare timer switches the gate, so the VCA, at a whole multiple of
- * the note. Every sideband is then a harmonic of the note. ---- */
-static void ring_stop(void)
-{
-    S.ring_on = 0; /* from here on the interrupt leaves the gate alone */
-    M32(TIM_RING + T_START) = 0;
-}
-static void ring_start(u32 times)
-{
-    ring_stop();
-    RCU_APB2 |= 1u << 17;
-    st_irq_on(21, 0, 0);
-    carrier(TIM_RING, 0x10000u, note_period(S.note) / (2u * times));
-    M32(TIM_RING + T_UPDATE) = 1;
-    M32(TIM_RING + T_IRQ) = 0;
-    M32(TIM_RING + T_IRQ_ON) = 1;
-    S.ring_on = 1;
-    M32(TIM_RING + T_START) = 1;
-}
-static void ring_end(void) { if (S.ring_on) { ring_stop(); gate_off(); } }
-void hk_ring(void) /* TIMER15 */
-{
-    M32(TIM_RING + T_IRQ) = 0;
-    if (!S.ring_on) return;
-    if (gate_is_on()) gate_off(); else gate_on();
 }
 
 /* ---- punch: the first 4 to 12 ms of a note ----

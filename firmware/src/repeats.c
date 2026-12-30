@@ -1,6 +1,41 @@
 /* Subdivisions: the gate is repeated from the 100 us interrupt, MIDI follows from the main loop.
  * Ring modulation runs along as a subdivision that only counts the position in the step. */
 
+/* ---- ring modulation: a spare timer switches the gate, so the VCA, at a whole multiple of
+ * the note. Every sideband is then a harmonic of the note.
+ * FM: the same timer moves the pitch up and down instead, by the depth of the LFO. ---- */
+static void ring_stop(void)
+{
+    S.ring_on = 0; /* from here on the interrupt leaves the gate alone */
+    M32(TIM_RING + T_START) = 0;
+    fm(0);
+}
+#define SEMITONE 255u /* of the pitch CV: note 0 at 0, full at note 65. FM goes up to 26 up and down, as far as that allows */
+static void ring_start(u32 sub)
+{
+    ring_stop();
+    if (sub >= FM) {
+        u32 semi = 2u * lfo_depth(), note = S.note, top = (note > 32u ? 65u - note : note) - 2u; /* room for pitch bend and vibrato */
+        fm((int)pitch_scale((semi > top ? top : semi) * SEMITONE));
+    }
+    RCU_APB2 |= 1u << 17;
+    st_irq_on(21, 0, 0);
+    carrier(TIM_RING, 0x10000u, note_period(S.note) / (2u * ring_times[sub - RING]));
+    M32(TIM_RING + T_UPDATE) = 1;
+    M32(TIM_RING + T_IRQ) = 0;
+    M32(TIM_RING + T_IRQ_ON) = 1;
+    S.ring_on = 1;
+    M32(TIM_RING + T_START) = 1;
+}
+static void ring_end(void) { if (S.ring_on) { ring_stop(); gate_off(); } }
+void hk_ring(void) /* TIMER15 */
+{
+    M32(TIM_RING + T_IRQ) = 0;
+    if (!S.ring_on) return;
+    if (S.fm_off) fm(-S.fm_off);
+    else if (gate_is_on()) gate_off(); else gate_on();
+}
+
 #define RING_EDGES 8u /* the step in eighths; silent in the last one */
 
 static void repeats_start(u32 sub, u32 len)
@@ -12,7 +47,7 @@ static void repeats_start(u32 sub, u32 len)
     S.rep_phase = 0; S.rep_edge = 0; S.rep_grace = 100;
     S.rep_len = (u16)(len < 4u * n ? 4u * n : len > 60000u ? 60000u : len);
     if (sub < RING) ring_stop();
-    else if (!S.ring_on || before != sub) ring_start(ring_times[sub - RING]); /* a tied step runs on without a new phase */
+    else if (!S.ring_on || before != sub) ring_start(sub); /* a tied step runs on without a new phase */
     S.rep_count = n > 1 ? (u8)n : 0;
 }
 static void repeats_stop(void)

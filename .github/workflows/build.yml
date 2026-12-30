@@ -41,7 +41,7 @@ jobs:
         tests:
           - invoer+opslag punch punchmix+playled lfo
           - punchin modulatie subdivisie lfosnel+midi
-          - lfostil lfolive ringmod vibrato+meeluisteren+oneshot
+          - lfostil lfolive ringmod+fm vibrato+meeluisteren+oneshot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

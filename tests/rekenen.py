@@ -155,8 +155,36 @@ static void check_lfo(void)
     }
 }
 
+/* FM: even ver omhoog als omlaag, binnen de schaal, en na afloop staat de toonhoogte weer precies goed,
+ * ook met vibrato, een oscillatoreffect, een punch en een andere noot erdoorheen */
+static u32 check_fm(void)
+{
+    u32 n = 0;
+    for (u32 note = 12; note <= 60; note++) for (u32 depth = 0; depth <= 13; depth++) for (u32 fx = 0; fx <= FX_MAX; fx++) {
+        reset(); PLAYING = 1; S.note = (u8)note; S.lfo_depth = (u8)depth;
+        PITCH_CV = note * 255; FILTER_CV = 4000;
+        M32(TIM_FILTER + T_PERIOD) = FILTER_FULL - 1; M32(TIM_PITCH + T_PERIOD) = PITCH_FULL - 1;
+        modulate(note, fx);
+        u32 cv = PITCH_CV, full = S.pitch_per ? S.pitch_per : PITCH_FULL;
+        ring_start(FM + n % 3);
+        for (u32 i = 0; i < 40; i++) {
+            u32 a = PITCH_CV; hk_ring(); u32 b = PITCH_CV;
+            assert(a != b && a < full && b < full && (int)(a + b - 2 * cv) == 0);
+            if (i % 5 == 4) pitch(0);
+        }
+        u32 last = PITCH_CV; pitch(127); hk_ring(); assert(PITCH_CV < full && PITCH_CV != last); pitch(-128); hk_ring(); assert(PITCH_CV < full); pitch(0);
+        assert((int)PITCH_CV - S.fm_off == (int)cv);
+        PITCH_CV = 7 * 255; hk_ring(); assert((int)PITCH_CV - S.fm_off == 7 * 255); /* van buiten gezet: overnemen */
+        PITCH_CV = cv; hk_ring(); ring_stop(); assert(PITCH_CV == cv && !S.fm_off && !S.ring_on);
+        hk_ring(); assert(PITCH_CV == cv);
+        n++;
+    }
+    return n;
+}
+
 int main(void)
 {
+    printf("FM: %u combinaties goed\n", check_fm());
     check_old_lfo(); check_lfo();
     u32 gates = 0, switches = 0, m = 1234567;
     for (u32 len = 48; len <= 60000; len += 137) {
@@ -190,7 +218,7 @@ with tempfile.TemporaryDirectory() as d:
     # geheugen via at() in plaats van echte adressen, en geen ARM-instructies
     stock, n = re.subn(r'#define (M8|M16|M32)\(a\) +\(\*\(volatile (\w+) \*\)\(a\)\)', r'#define \1(a) (*(volatile \2 *)at(a))', stock)
     stock, k = re.subn(r'__asm volatile\([^;]*;', '', stock)
-    assert n == 3 and k == 2
+    assert n == 3 and k == 4
     (d/'src/stock.h').write_text(stock.replace('u32 old;', 'u32 old = 0;').replace('unmask(u32 old) {', 'unmask(u32 old) { (void)old;'))
     (d/'addon.c').write_text((R/'firmware/addon.c').read_text())
     (d/'rekenen.c').write_text(CODE)

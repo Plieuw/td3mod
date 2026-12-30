@@ -139,7 +139,7 @@ static void set_lfo(int depth, u32 key) /* key 1..13, or 0: the next one */
     else S.ed_lfo = (u8)(key ? key - 1u : S.ed_lfo < LFO_MAX ? S.ed_lfo + 1u : 0);
     /* the first one chosen brings a usual value for the other */
     if (!S.ed_lfo_depth) S.ed_lfo_depth = LFO_HALF;
-    if (depth && !S.ed_lfo) S.ed_lfo = LFO_16;
+    if (depth && !S.ed_lfo && S.ed_sub < FM) S.ed_lfo = LFO_16;
     edited();
 }
 /* a punch with the level of the held button changed: C off, D, E, F and up */

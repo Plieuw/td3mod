@@ -50,15 +50,17 @@ Houd UP (0, triplet) vast en tik een toets. Recht zit op de witte toetsen, triol
 |---|---|---|---|---|---|
 | 1 | 2 | 3 | 4 | 8 | 12 |
 
-Vanaf G wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume, op een heel veelvoud van de nootfrequentie. Dat volgt de noot en niet het tempo, zodat de boventonen harmonisch blijven.
+Op G, G# en A wordt het ringmodulatie: het kristal schakelt de gate, en dus het volume, op een heel veelvoud van de nootfrequentie. Op A#, B en hoge C wordt het FM: dezelfde klok zet de toonhoogte van de oscillator even snel omhoog en omlaag, en de gate blijft open. Beide volgen de noot en niet het tempo, zodat de boventonen harmonisch blijven.
 
 | G | G# | A | A# | B | hoge C |
 |---|---|---|---|---|---|
-| 2× (octaaf) | 3× (octaaf + kwint) | 4× (2 octaven) | 6× (2 octaven + kwint) | 8× (3 octaven) | 12× (3 octaven + kwint) |
+| ring 2× | ring 4× | ring 8× | FM 1× | FM 2× | FM 3× |
 
-Het zijn alleen octaven en kwinten, zodat het in majeur en mineur past. In patronen van een vorige versie wordt 5× nu 6×; 8× blijft 8×, maar zit nu onder B.
+De diepte van de FM is de LFO-diepte van de noot: FUNCTION + TIME MODE vasthouden + toets. Elke stand is 2 halve tonen op en neer, van 2 (C) tot 26 (hoge C); zonder keuze 14. Heel lage en heel hoge noten gaan minder ver, omdat de toonhoogtespanning daar ophoudt (lage C, een octaaf lager: 10). Heeft de noot ook een LFO, dan delen ze de diepte. Diepe FM kan iets hoger klinken dan de noot; dat hoort bij een oscillator die per octaaf wordt gestuurd. FM zit ook op CV OUT, niet op MIDI out.
 
-Gewone subdivisions (2, 3, 4, 8 en 12) hebben nu een gate van 25% van elke herhaling, in plaats van 50%; de laatste gate bij slide blijft open. Onverdeelde noten zijn ongewijzigd. Bij ringmodulatie schakelt de gate 50/50 en gaat de gate in het laatste achtste van de noot dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel. Patronen die al G t/m hoge C gebruikten (16 t/m 128) klinken nu anders.
+In patronen van een vorige versie klinken G# t/m hoge C hierdoor anders.
+
+Gewone subdivisions (2, 3, 4, 8 en 12) hebben nu een gate van 25% van elke herhaling, in plaats van 50%; de laatste gate bij slide blijft open. Onverdeelde noten zijn ongewijzigd. Bij ringmodulatie schakelt de gate 50/50 en gaat de gate in het laatste achtste van de noot dicht, behalve bij slide. Stem de TD-3 zuiver: de modulator staat vast op A = 440 Hz, dus een ontstemde oscillator geeft zweving. Bij een slide springt de modulator direct naar de nieuwe noot. Hoe sterk het effect is hangt af van hoe snel de analoge VCA de gate volgt en kan per apparaat verschillen; op de geteste TD-3-MO klinkt het stabiel.
 
 Tot en met 12 herhaalt MIDI out mee; vanaf G gaat er een lange noot uit. Subdivisions, beweging, LFO, effecten, vibrato en punch staan in ongebruikte delen van de EEPROM (0x2800, 0x3200 en 0x3400), los van het patroon. SynthTribe bewaart ze niet.
 
@@ -118,7 +120,7 @@ Hoe sterk dit klinkt hangt af van de analoge schakeling en is nog niet op een ec
 Buiten PITCH MODE:
 
 - DOWN + toets: oscillatoreffect (wit) of filtereffect (zwart), zolang de toets vast is.
-- UP + witte toets: subdivision of ringmodulatie, zolang de toets vast is. C = tijdelijk geen subdivision; D/E/F = 2/4/8; G/A/B/hoge C = ring 2/4/8/12.
+- UP + witte toets: subdivision of ringmodulatie, zolang de toets vast is. C = tijdelijk geen subdivision; D/E/F = 2/4/8; G/A = ring 2/8, B/hoge C = FM 2/3 (met de diepte van de noot zelf).
 - DOWN + UP + C#: de doorlopende live-LFO van 16 steps, zolang C# vast is.
 
 Start en loslaten van een witte toets werken direct op het lopende step-raster. Je kunt een DOWN-effect en een witte UP-toets tegelijk vasthouden. De UP- of DOWN-knop hoeft niet ingedrukt te blijven.
@@ -130,8 +132,8 @@ Start en loslaten van een witte toets werken direct op het lopende step-raster. 
 | C# | Filter Snap | Filter 4 ms maximaal open; de witte subdivision blijft actief |
 | D# | Triplet | Drie staccato aanslagen gelijkmatig verdeeld |
 | F# | Burst | Zes aanslagen op 12 slots: 0, 4, 7, 9, 10, 11 (steeds dichter op elkaar) |
-| G# | Harmonic Punch | Ringmodulatie 3× de noot + filtersnap |
-| A# | Acid Dive | Ringmodulatie 6× de noot + start een octaaf hoger, val via de slidecondensator, met filtersnap |
+| G# | Harmonic Punch | Ringmodulatie 4× de noot + filtersnap |
+| A# | Acid Dive | FM 1× de noot + start een octaaf hoger, val via de slidecondensator, met filtersnap |
 
 Druk eenmaal; loslaten annuleert niets en vasthouden herhaalt het effect niet. De laatste ingedrukte zwarte toets wacht op de eerstvolgende **nieuwe noot**; een rust of tie blijft ongemoeid. De hit geldt maximaal één step. Daarna keert een nog vastgehouden witte toets terug, anders de opgeslagen subdivision. C# legt alleen een punch bovenop de witte FX. STOP wist een lopende en wachtende hit. Een zwarte toets verandert nooit het opgeslagen patroon of de EEPROM; in PITCH MODE behouden alle toetsen hun bestaande opgeslagen betekenis. De live ring/filtersnap/pitchval hangen af van de analoge schakeling; hardwaretest blijft nodig.
 
@@ -185,6 +187,7 @@ node tests/midi.mjs
 node tests/subdivisie.mjs
 node tests/modulatie.mjs
 node tests/ringmod.mjs
+node tests/fm.mjs
 node tests/punchin.mjs
 node tests/meeluisteren.mjs
 node tests/vibrato.mjs
@@ -203,7 +206,7 @@ python3 tests/installer.py extern/td3-re/fw/td3_1.3.7_official.syx   # nodig: pl
 
 - `firmware/addon.c`: de nieuwe sequencer, verdeeld over `firmware/src/`:
   - `stock.h`: alles met een vast adres: functies en geheugen van de originele firmware, en de hardware. `state.h`: al het eigen geheugen, en wat bij een patroon wordt bewaard. `packed.h`: waarden van 1, 2 of 4 bits per noot.
-  - `tone.c`: filter, toonhoogte, modulatie, ringmodulatie en punch. `motion.c`: cutoffbeweging, LFO en vibrato. `repeats.c`: subdivisions. `midi.c`: noten en cutoff over MIDI.
+  - `tone.c`: filter, toonhoogte, modulatie en punch. `motion.c`: cutoffbeweging, LFO en vibrato. `repeats.c`: subdivisions, ringmodulatie en FM. `midi.c`: noten en cutoff over MIDI.
   - `player.c`: de haken in de originele sequencer. `storage.c`: laden, bewaren en kopiëren.
   - `entry.c` en `preview.c`: invoer in PITCH MODE en wat je daarbij hoort. `live.c`: punch-in FX. `keys.c`: verdeelt de toetsen.
   - Het cutoffmaximum is `CUT_MAX` in `tone.c`, de accentvelocity `VEL_ACC` in `midi.c` (en in `build.py`).

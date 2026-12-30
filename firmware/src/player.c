@@ -20,7 +20,7 @@ static void play(u32 note, u32 n)
 {
     punch_wait();
     S.rep_count = 0;              /* the previous step must not fire into the new note */
-    if (S.ring_on) ring_stop();   /* slide out of a ring: stock sets the gate right after this */
+    ring_stop();   /* slide out of a ring: stock sets the gate right after this */
     S.note = (u8)note; S.note_ix = (u8)n;
     S.vib = (u8)get(S.x.vib, n, 1);
     S.lfo = (u8)get(S.x.lfo, n, 4);

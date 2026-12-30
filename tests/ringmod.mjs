@@ -1,4 +1,4 @@
-// Ringmodulatie: subdivisions vanaf G schakelen de gate op een heel veelvoud van de nootfrequentie
+// Ringmodulatie: subdivisions G, G# en A schakelen de gate op een heel veelvoud van de nootfrequentie
 import {boot,midi,hang,ok,finish} from './bord.mjs';
 const b=await boot();
 const {fine}=b;
@@ -10,7 +10,7 @@ const rate=(e)=>{const u=e.filter(x=>x[1]).map(x=>x[0]);return 1000*(u.length-1)
 ok(T().ctl0==0,'timer staat uit na opstarten');
 // 1: elke toets, op lage C (midi 36, 65,406 Hz)
 b.tap(2); b.dn(4);
-for(const[k,x]of[[11,2],[12,3],[13,4],[14,6],[15,8],[16,12]]){b.dn(18);b.tap(k);edges=[];fine(150);const m=rate(edges);b.up(18);ok(T().ctl0&1&&Math.abs(hz()-65.406*x)<.05*x&&Math.abs(m-65.406*x)<65.4*x*.02,`${x}x de noot: timer ${hz().toFixed(2)} Hz, gate ${m.toFixed(1)} Hz`)}
+for(const[k,x]of[[11,2],[12,4],[13,8]]){b.dn(18);b.tap(k);edges=[];fine(150);const m=rate(edges);b.up(18);ok(T().ctl0&1&&Math.abs(hz()-65.406*x)<.05*x&&Math.abs(m-65.406*x)<65.4*x*.02,`${x}x de noot: timer ${hz().toFixed(2)} Hz, gate ${m.toFixed(1)} Hz`)}
 b.dn(18);b.tap(10);b.up(18);ok(!(T().ctl0&1),'F# = 12 blijft op tempo, timer uit');
 b.dn(18);b.tap(11);b.up(18);b.tap(17);ok(Math.abs(hz()-65.406)<.05,'octaaf lager: ring gaat mee '+hz().toFixed(2));b.tap(18);b.up(4);fine(150);edges=[]; /* de noot klinkt eerst zijn step uit */fine(60);ok(!(T().ctl0&1)&&!gate()&&!edges.length,'stil na loslaten');
 // 2: patroon: C ring, rust, E ring 2 steps lang, G gewoon, G# ring + slide, B gewoon, rust, rust
@@ -24,12 +24,12 @@ const lvl=t=>{let g=0;for(const e of edges){if(e[0]>t)break;g=e[1]}return g},mid
 const near=(e,h)=>Math.abs(rate(e)-h)<h*.03;
 ok(near(seg(0,.05,.85),65.406*2),'C klinkt met 2x: '+rate(seg(0,.05,.85)).toFixed(1));ok(!seg(0,.92).length&&!mid(0,.95),'dicht in het laatste achtste');
 ok(!seg(1,.05,.98).length&&!mid(1,.5),'rust is stil');
-{const e=edges.filter(x=>x[0]>at(2)+5&&x[0]<at(3)+(at(4)-at(3))*.85),g=e.slice(1).map((x,i)=>x[0]-e[i][0]);ok(near(e,82.407*3)&&Math.max(...g)<1000/82.407/6*1.2,'lange noot loopt zonder onderbreking door de step: '+rate(e).toFixed(1))}
+{const e=edges.filter(x=>x[0]>at(2)+5&&x[0]<at(3)+(at(4)-at(3))*.85),g=e.slice(1).map((x,i)=>x[0]-e[i][0]);ok(near(e,82.407*4)&&Math.max(...g)<1000/82.407/8*1.2,'lange noot loopt zonder onderbreking door de step: '+rate(e).toFixed(1))}
 ok(mid(4,.2)==1&&seg(4,.05,.45).length==0,'noot zonder ring is gewoon open');
-ok(near(seg(5,.05,.98),103.826*4),'slide: ring loopt door tot het einde: '+rate(seg(5,.05,.98)).toFixed(1));
+ok(near(seg(5,.05,.98),103.826*8),'slide: ring loopt door tot het einde: '+rate(seg(5,.05,.98)).toFixed(1));
 ok(mid(6,.2)==1&&seg(6,.05,.45).length==0,'noot na de slide blijft open');ok(!seg(7,.05).length&&!mid(7,.5),'rust daarna stil');
 const c=k=>m.filter(x=>x.startsWith('90 '+k)).length;ok(Math.abs(c('24')-c('2b'))<=1&&c('24')>0,'MIDI: ring is een gewone lange noot '+[c('24'),c('2b')]);
 stop();ok(!(T().ctl0&1)&&!gate(),'stop zet de timer en gate uit');edges=[];fine(100);ok(!edges.length,'stil na stop');ok(!hang([...m,...midi(b)]),'geen hangende noten');
 // 3: stoppen midden in een ring
-b.tap(2);b.dn(4);b.tap(23);b.tap(23);b.up(4);b.dn(18);b.tap(16);b.up(18);b.tap(2);midi(b);play();fine(120);ok(T().ctl0&1,'ring speelt');stop();edges=[];fine(100);ok(!(T().ctl0&1)&&!gate()&&!edges.length,'stop midden in een ring: stil');ok(!hang(midi(b)),'geen hangende noten na stop');
+b.tap(2);b.dn(4);b.tap(23);b.tap(23);b.up(4);b.dn(18);b.tap(13);b.up(18);b.tap(2);midi(b);play();fine(120);ok(T().ctl0&1,'ring speelt');stop();edges=[];fine(100);ok(!(T().ctl0&1)&&!gate()&&!edges.length,'stop midden in een ring: stil');ok(!hang(midi(b)),'geen hangende noten na stop');
 finish(b);

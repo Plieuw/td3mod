@@ -25,13 +25,14 @@ static u32 lfo_period(void)
     return lfo_steps[S.lfo_last];
 }
 static void lfo_advance(void) { S.lfo_phase = (u16)((S.lfo_phase + LFO_CYCLE / lfo_period()) % LFO_CYCLE); } /* one step */
+static u32 lfo_depth(void) { return S.lfo_depth ? S.lfo_depth : LFO_HALF; }
 static u32 lfo_level(u32 pos, u32 len) /* triangle, starts closed at START; 0..CUT_MAX in 1/16 */
 {
     u32 steps = lfo_period(), cycle = LFO_CYCLE * len;
     if (!PLAYING) pos = S.ticks % (steps * len);
     u32 at = (S.lfo_phase * len + LFO_CYCLE / steps * pos) % cycle;
     if (at > cycle / 2u) at = cycle - at;
-    return (S.lfo_depth ? S.lfo_depth : LFO_HALF) * (CUT_MAX * 16u / 13u) * (at / (len * 3u / 4u)) / 256u;
+    return lfo_depth() * (CUT_MAX * 16u / 13u) * (at / (len * 3u / 4u)) / 256u;
 }
 
 static u32 cut_level(u32 cut) { return cut ? ((cut - 1u) * CUT_MAX + 6u) / 12u : 0; }
@@ -60,8 +61,9 @@ static void move_note(u32 n) /* note n of the pattern starts at SEQ_STEP */
 }
 
 static const u8 sub_count[] = { 1, 2, 3, 4, 8, 12 };    /* repeats per step */
-static const u8 ring_times[] = { 2, 3, 4, 6, 8, 12 };   /* the next indexes: only octaves and fifths */
+static const u8 ring_times[] = { 2, 4, 8, 1, 2, 3 };    /* the next indexes: 3 x ring modulation, 3 x FM */
 #define RING sizeof sub_count                           /* the first of those */
+#define FM (RING + 3u)
 #define SUB_MAX (RING + sizeof ring_times - 1u)
 #define SUB_CC_MAX 4u                                   /* the last one with a CC per repeat (8 repeats) */
 
@@ -91,15 +93,13 @@ static void motion_tick(void) /* main loop, about every ms, step interrupt maske
 {
     if (punch_has_cv()) return;
     int moves = S.move || lfo_speed();
-    if (!S.vib) {
-        if (S.pitch_per && PITCH_CV != S.pitch_set) pitch(0); /* stock moved it: pitch bend */
-        if (!moves) return;
-    }
     u32 pos = S.since, len = step_ticks();
+    int bend = 0;
     if (S.vib) { /* one cycle per step, starts at the note itself */
         u32 p = (pos % len * 1024u / len + 256u) & 1023u;
-        pitch(((int)(p < 512u ? p : 1024u - p) - 256) / VIBRATO_DIV);
+        bend = ((int)(p < 512u ? p : 1024u - p) - 256) / VIBRATO_DIV;
     }
+    pitch(bend); /* also without: stock may have moved it, by pitch bend */
     if (!moves) return;
     if (S.preview) { pos %= len; if (S.move > MOVE_SLIDE && S.rep_sub) pos = S.rep_edge ? pos | 1u : 0; }
     u32 v = filter_level(pos, len);

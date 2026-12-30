@@ -35,14 +35,14 @@ struct state {
     u8 octave_key;             /* DOWN / UP pressed and not yet used with a key */
     u8 tap_key;                /* ACCENT / SLIDE pressed and not yet used with a key */
     /* the note being entered or, once released, the last one entered */
-    u8 ed_acc;
     u8 ed_len;                 /* in steps */
     u8 ed_slide;
+    u8 ed_cut;
     /* letting it hear */
     volatile u8 preview;       /* step entry lets a note sound */
     /* the sounding note */
-    u8 sounding;               /* the step is not a rest */
     volatile u8 vib;           /* of the sounding note */
+    u8 note_ix;                /* number of the sounding note in the pattern */
     /* cutoff movement and filter */
     volatile u8 move;          /* of the sounding note, MOVE_ */
     volatile u8 mv_step;       /* steps into the movement */
@@ -51,9 +51,9 @@ struct state {
     /* repeats of the gate */
     volatile u8 rep_sub;       /* active subdivision */
     volatile u8 rep_count;     /* repeats per step, 0 = off */
-    volatile u8 rep_edge;      /* 2 per repeat, even = gate on */
     volatile u8 rep_on_due;    /* note on to be sent from the main loop */
     volatile u8 rep_off_due;   /* note off to be sent from the main loop */
+    volatile u8 rep_grace;     /* 100 us in which PLAYING may still be 0 */
     /* punch */
     volatile u8 punch_t;       /* 100 us since the start of a punch, 0 = none */
     /* MIDI */
@@ -88,7 +88,7 @@ struct state {
     /* step entry */
     u8 open_key;               /* the note key held */
     /* the note being entered or, once released, the last one entered */
-    u8 ed_cut;
+    u8 ed_acc;
     u8 ed_semi;                /* 0..12 */
     signed char ed_oct;
     u8 ed_sub;
@@ -101,8 +101,8 @@ struct state {
     /* letting it hear */
     u8 released;               /* preview: key is up, the note may end */
     /* the sounding note */
+    u8 sounding;               /* the step is not a rest */
     volatile u8 note;          /* sounding note */
-    u8 note_ix;                /* number of the sounding note in the pattern */
     u8 lfo;                    /* speed for the sounding note, 0 = it hears no LFO */
     u8 lfo_depth;              /* same */
     /* cutoff movement and filter */
@@ -111,7 +111,7 @@ struct state {
     u8 mv_steps;               /* length of the movement */
     volatile u8 filter_ours;   /* we changed the filter CV */
     /* repeats of the gate */
-    volatile u8 rep_grace;     /* 100 us in which PLAYING may still be 0 */
+    volatile u8 rep_edge;      /* 2 per repeat, even = gate on */
     /* punch */
     u8 punch;                  /* running punch */
     /* MIDI */
@@ -120,10 +120,12 @@ struct state {
     u8 cc_val;
     u8 cc_wait;
     /* punch-in FX */
-    u8 live_lfo;               /* LFO speed for every note */
     u8 live_fx_key;            /* held with DOWN, 0 = none */
+    u8 live_lfo;               /* LFO speed for every note */
     u8 live_sub_key;           /* held with UP */
-    u32 spare[2];              /* room for new fields: x keeps its place */
+    u32 fm_set;                /* pitch CV as FM last wrote it */
+    volatile int fm_off;       /* part of it that is FM, 0 = no FM */
+    u32 spare[0];              /* room for new fields: x keeps its place */
     struct extras x; /* 0x20001a98, read by the tests */
     struct extras clip;        /* copied */
 };

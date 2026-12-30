@@ -119,3 +119,5 @@ static u32 mask_seq(void)
     return old;
 }
 static void unmask(u32 old) { __asm volatile("msr basepri, %0" :: "r"(old) : "memory"); }
+static void irq_off(void) { __asm volatile("cpsid i" ::: "memory"); }
+static void irq_on(void) { __asm volatile("cpsie i" ::: "memory"); }
