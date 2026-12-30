@@ -17,7 +17,7 @@ static u32 step_kind(u32 step) { u32 m = PAT_MASKS >> step; return m & 0x10000u 
 #define LFO_HALF 7u     /* depth */
 static const u8 lfo_steps[] = { 16, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128 }; /* per cycle; [0]: none chosen yet */
 #define LFO_MAX (sizeof lfo_steps - 1u)
-static u32 lfo_speed(void) { return S.live_lfo ? S.live_lfo : S.lfo; } /* 0 = not heard */
+static u32 lfo_speed(void) { return S.live_lfo ? S.live_lfo : S.now.lfo; } /* 0 = not heard */
 static u32 lfo_period(void)
 {
     u32 speed = lfo_speed();
@@ -25,7 +25,7 @@ static u32 lfo_period(void)
     return lfo_steps[S.lfo_last];
 }
 static void lfo_advance(void) { S.lfo_phase = (u16)((S.lfo_phase + LFO_CYCLE / lfo_period()) % LFO_CYCLE); } /* one step */
-static u32 lfo_depth(void) { return S.lfo_depth ? S.lfo_depth : LFO_HALF; }
+static u32 lfo_depth(void) { return S.now.lfo_depth ? S.now.lfo_depth : LFO_HALF; }
 static u32 lfo_level(u32 pos, u32 len) /* triangle, starts closed at START; 0..CUT_MAX in 1/16 */
 {
     u32 steps = lfo_period(), cycle = LFO_CYCLE * len;
@@ -36,28 +36,14 @@ static u32 lfo_level(u32 pos, u32 len) /* triangle, starts closed at START; 0..C
 }
 
 static u32 cut_level(u32 cut) { return cut ? ((cut - 1u) * CUT_MAX + 6u) / 12u : 0; }
-static void move_start(u32 move, u32 cut, u32 next) /* next: cutoff to slide to */
+static void move_start(u32 next) /* next: cutoff to slide to */
 {
-    u32 from = cut_level(cut);
+    u32 move = S.now.move, from = cut_level(S.now.cut);
     if (move == MOVE_CLOSE && !from) from = CUT_MAX;
-    S.move = (u8)move;
     S.mv_step = 0; S.mv_steps = 1; S.mv_last = 0;
     S.mv_from = (u8)from;
     S.mv_to = (u8)(move == MOVE_SLIDE ? cut_level(next) : move == MOVE_OPEN ? CUT_MAX : 0);
-    S.filter_on = cut || move || lfo_speed();
-}
-static u32 stored_cut(u32 n) { return get_max(S.x.cut, n, 4, 13); }
-static void move_note(u32 n) /* note n of the pattern starts at SEQ_STEP */
-{
-    u32 move = get(S.x.move, n, 2), len = PAT_LEN, step = SEQ_STEP & 15u, next = 0;
-    if (len > 16u) len = 16;
-    if (move == MOVE_SLIDE) { /* from the last note to the first */
-        u32 notes = 0;
-        for (u32 i = 0; i < len; i++) if (step_kind(i) == NOTE) notes++;
-        next = stored_cut(n + 1u < notes ? n + 1u : 0);
-    }
-    move_start(move, stored_cut(n), next);
-    if (move) while (++step < len && step_kind(step) == TIE) S.mv_steps++;
+    S.filter_on = S.now.cut || move || lfo_speed();
 }
 
 static const u8 sub_count[] = { 1, 2, 3, 4, 8, 12 };    /* repeats per step */
@@ -72,9 +58,9 @@ static u32 filter_level(u32 pos, u32 len)
 {
     u32 v = S.mv_from * 16u, sub = S.rep_sub;
     if (pos > len) pos = len;
-    if (S.move) {
+    if (S.now.move) {
         u32 i, total;
-        if (S.move > MOVE_SLIDE && sub && sub < RING) { /* one level per repeat */
+        if (S.now.move > MOVE_SLIDE && sub && sub < RING) { /* one level per repeat */
             u32 n = sub_count[sub];
             i = !pos && !S.mv_step ? 0 : S.mv_step * n + (S.rep_count ? S.rep_edge >> 1 : n - 1u);
             total = n * S.mv_steps - 1u;
@@ -92,16 +78,16 @@ static u32 filter_level(u32 pos, u32 len)
 static void motion_tick(void) /* main loop, about every ms, step interrupt masked */
 {
     if (punch_has_cv()) return;
-    int moves = S.move || lfo_speed();
+    int moves = S.now.move || lfo_speed();
     u32 pos = S.since, len = step_ticks();
     int bend = 0;
-    if (S.vib) { /* one cycle per step, starts at the note itself */
+    if (S.now.vib) { /* one cycle per step, starts at the note itself */
         u32 p = (pos % len * 1024u / len + 256u) & 1023u;
         bend = ((int)(p < 512u ? p : 1024u - p) - 256) / VIBRATO_DIV;
     }
     pitch(bend); /* also without: stock may have moved it, by pitch bend */
     if (!moves) return;
-    if (S.preview) { pos %= len; if (S.move > MOVE_SLIDE && S.rep_sub) pos = S.rep_edge ? pos | 1u : 0; }
+    if (S.preview) { pos %= len; if (S.now.move > MOVE_SLIDE && S.rep_sub) pos = S.rep_edge ? pos | 1u : 0; }
     u32 v = filter_level(pos, len);
     cutoff(1, v);
     /* one controller at a time, so a note never waits for more than one message */

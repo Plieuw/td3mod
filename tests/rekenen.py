@@ -67,7 +67,7 @@ static void check_switch(u32 from, u32 to, u32 vib, u32 note, u32 open)
     u32 want[12], got[12];
     for (int direct = 0; direct < 2; direct++) {
         reset();
-        S.vib = (u8)vib; PITCH_CV = note * 255; FILTER_CV = 4000;
+        S.now.vib = (u8)vib; PITCH_CV = note * 255; FILTER_CV = 4000;
         M32(TIM_FILTER + T_PERIOD) = FILTER_FULL - 1; M32(TIM_PITCH + T_PERIOD) = PITCH_FULL - 1;
         modulate(note, from); cutoff(1, open);
         if (vib) pitch(73);
@@ -127,30 +127,30 @@ static void check_old_lfo(void)
 static void check_lfo(void)
 {
     const u32 len = 1250;
-    reset(); PLAYING = 1; S.lfo_depth = 13;
+    reset(); PLAYING = 1; S.now.lfo_depth = 13;
     u32 last = 0, m = 99;
     for (u32 step = 0; step < 20000; step++) {
         m = m * 1664525u + 1013904223u;
         if (step) lfo_advance();
-        S.lfo = (u8)(1 + (m >> 16) % LFO_MAX);
+        S.now.lfo = (u8)(1 + (m >> 16) % LFO_MAX);
         assert(!filter_level(0, len) == !lfo_level(0, len));
         u32 now = lfo_level(0, len), end = lfo_level(len - 1, len);
         assert((now > last ? now - last : last - now) <= 12);
-        S.lfo = 0; S.move = 0; assert(filter_level(m % len, len) == 0); /* niet ingesteld: niets te horen */
-        S.lfo = S.lfo_last;
+        S.now.lfo = 0; S.now.move = 0; assert(filter_level(m % len, len) == 0); /* niet ingesteld: niets te horen */
+        S.now.lfo = S.lfo_last;
         last = end;
     }
     /* elke snelheid: precies zoveel steps per golf, ook onder noten zonder LFO */
     for (u32 speed = 1; speed <= LFO_MAX; speed++) {
-        reset(); PLAYING = 1; S.lfo_depth = 13; S.lfo = (u8)speed;
+        reset(); PLAYING = 1; S.now.lfo_depth = 13; S.now.lfo = (u8)speed;
         u32 steps = lfo_steps[speed];
         lfo_level(0, len); assert(S.lfo_last == speed);
         for (u32 i = 1; i <= steps * 100; i++) {
-            S.lfo = (i & 1) ? 0 : (u8)speed;
+            S.now.lfo = (i & 1) ? 0 : (u8)speed;
             lfo_advance();
             assert(!S.lfo_phase == !(i % steps));
         }
-        S.lfo_phase = 0; S.lfo = (u8)speed;
+        S.lfo_phase = 0; S.now.lfo = (u8)speed;
         if (steps == 1) assert(lfo_level(len / 2, len) > 1250);
     }
 }
@@ -161,7 +161,7 @@ static u32 check_fm(void)
 {
     u32 n = 0;
     for (u32 note = 12; note <= 60; note++) for (u32 depth = 0; depth <= 13; depth++) for (u32 fx = 0; fx <= FX_MAX; fx++) {
-        reset(); PLAYING = 1; S.note = (u8)note; S.lfo_depth = (u8)depth;
+        reset(); PLAYING = 1; S.note = (u8)note; S.now.lfo_depth = (u8)depth;
         PITCH_CV = note * 255; FILTER_CV = 4000;
         M32(TIM_FILTER + T_PERIOD) = FILTER_FULL - 1; M32(TIM_PITCH + T_PERIOD) = PITCH_FULL - 1;
         modulate(note, fx);
@@ -182,8 +182,21 @@ static u32 check_fm(void)
     return n;
 }
 
+/* een tie na een rust blijft stil, een tie na een noot herhaalt door */
+static void check_tie(void)
+{
+    for (u32 rest = 0; rest < 2; rest++) for (u32 hold = 0; hold < 2; hold++) {
+        reset(); PLAYING = 1; EXT_CLOCK = 1;
+        PAT_LEN = 3; PAT_MASKS = 1u | rest << 17; /* noot, rust of tie, tie */
+        S.now.sub = 3; S.live_sub_key = hold ? K_LOW_C + 5 : 0;
+        for (u32 s = 0; s < 3; s++) { SEQ_STEP = s; S.since = 1250; M32(0x48000418u) = 0; hk_step_end(); }
+        assert((S.rep_count ? 0u : 1u) == rest && ((M32(0x48000418u) & 0x20u) ? 0u : 1u) == rest);
+    }
+}
+
 int main(void)
 {
+    check_tie();
     printf("FM: %u combinaties goed\n", check_fm());
     check_old_lfo(); check_lfo();
     u32 gates = 0, switches = 0, m = 1234567;

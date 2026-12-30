@@ -60,15 +60,16 @@ static void repeats_stop(void)
 static void repeats_end(void) { S.rep_count = 0; ring_end(); }
 static int holds_on(void) { return SEQ_SLIDE || st_step_kind(SEQ_STEP) == 1; } /* the note runs into the next step */
 
+/* An edge is a change of the gate. In quarters of a repeat: 1 on, 3 off; ring modulation counts
+ * equal eighths of the step and a plain note two halves. */
+static u32 edge_len(u32 edge) { return S.rep_len * (!S.rep_sub || S.rep_sub >= RING ? 2u : edge & 1u ? 3u : 1u); }
 static void repeats_tick(void) /* 100 us */
 {
     u32 n = S.rep_count;
     if (!n) return;
     if (S.rep_grace) S.rep_grace--;
     if (!PLAYING && !S.preview && !S.rep_grace) { repeats_end(); return; }
-    /* phase in quarters of a repeat: 1 on, 3 off; ring modulation counts equal eighths */
-    int ring = S.rep_sub >= RING;
-    u32 edge = S.rep_edge, len = S.rep_len * (ring ? 2u : edge & 1u ? 3u : 1u), phase = S.rep_phase + 4u * n;
+    u32 edge = S.rep_edge, len = edge_len(edge), phase = S.rep_phase + 4u * n;
     if (phase < len) { S.rep_phase = phase; return; }
     S.rep_phase = phase - len;
     edge++;
@@ -77,7 +78,7 @@ static void repeats_tick(void) /* 100 us */
         edge = 0;
     }
     S.rep_edge = (u8)edge;
-    if (ring) {
+    if (S.rep_sub >= RING) {
         if (edge == RING_EDGES - 1u && !S.preview && !holds_on()) repeats_end();
         return;
     }
@@ -95,7 +96,7 @@ static void repeats_midi(void) /* main loop */
     S.rep_off_due = 0;
     if (S.rep_on_due && (PLAYING || S.preview)) {
         if (NOTE_ON) add_off(&t);
-        if (S.move > MOVE_SLIDE && S.rep_sub <= SUB_CC_MAX) {
+        if (S.now.move > MOVE_SLIDE && S.rep_sub <= SUB_CC_MAX) {
             u32 v = filter_level(1, step_ticks());
             cutoff(1, v);
             add_cutoff(&t, 1, v);
@@ -109,25 +110,14 @@ static void repeats_midi(void) /* main loop */
 }
 static void repeats_join(u32 sub) /* fall in with the running step, as if it had started with it */
 {
-    u32 pos = S.since;
-    repeats_stop();
     repeats_start(sub, step_ticks());
-    u32 n = sub < RING ? sub_count[sub] : RING_EDGES / 2u, len = S.rep_len;
-    if (pos >= len) pos = len - 1u;
-    u32 phase = pos * 4u * n, quarter = phase / len, edge, on, last = 2u * n - 1u;
-    if (!sub || sub >= RING) { /* two equal halves */
-        edge = quarter >> 1;
-        quarter = edge * 2u;
-    } else { /* one quarter on, three off */
-        u32 off = (quarter & 3u) != 0;
-        quarter = (quarter & ~3u) + off;
-        edge = (quarter >> 1) + off;
-    }
-    on = sub >= RING ? edge != last : !(edge & 1u);
-    if (edge == last && holds_on()) on = 1;
-    S.rep_phase = phase - quarter * len;
+    u32 n = sub < RING ? sub_count[sub] : RING_EDGES / 2u, edge = 0, len;
+    u32 phase = (S.since < S.rep_len ? S.since : S.rep_len - 1u) * 4u * n;
+    while (phase >= (len = edge_len(edge))) { phase -= len; edge++; }
+    S.rep_phase = phase;
     S.rep_edge = (u8)edge;
-    if (on) {
+    int last = edge == 2u * n - 1u;
+    if (last ? holds_on() : sub >= RING || !(edge & 1u)) {
         gate_on();
         S.rep_on_due = !NOTE_ON;
     } else {

@@ -13,7 +13,7 @@ static void tone_now(int fx) /* fx = 0: the effect stays, so leave its carrier a
 {
     if (!PLAYING || !S.note) return;
     punch_wait();
-    if (fx) modulate(S.note, fx_of(S.note_ix));
+    if (fx) modulate(S.note, fx_now());
     cutoff(S.filter_on, filter_level(S.since, step_ticks()));
 }
 static void live_fx(u32 key) { S.live_fx_key = (u8)key; tone_now(1); }
@@ -21,7 +21,7 @@ static void live_lfo(u32 speed) { S.live_lfo = (u8)speed; S.filter_on |= speed; 
 static void live_sub(u32 key)
 {
     S.live_sub_key = (u8)key;
-    if (S.hit <= HIT_SNAP && PLAYING && S.sounding) repeats_join(sub_of(S.note_ix));
+    if (S.hit <= HIT_SNAP && PLAYING && S.sounding) repeats_join(sub_now());
 }
 
 static int live_down(u32 id, int mode) /* 1 = keep this key from stock */

@@ -57,7 +57,7 @@ static const u8 fx_ratio[] =            { 0, 1, 1, 2, 2, 3, 4, 4, 6, 6, 10, 8, 1
 static void modulate(u32 note, u32 fx) /* after st_set_note(), before cutoff() */
 {
     if (!IS_MO || (!fx && !S.filter_per && !S.pitch_per)) return;
-    if (S.vib && !S.pitch_per) pitch(0);
+    if (S.now.vib && !S.pitch_per) pitch(0);
     u32 clocks = fx ? 2u * note_period(note) / fx_ratio[fx] : 0, osc = FX_OSCILLATOR >> fx & 1u;
     if (osc || S.pitch_per) {
         S.pitch_per = (u16)carrier(TIM_PITCH, PITCH_FULL, osc ? clocks : 0);

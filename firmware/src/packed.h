@@ -4,11 +4,6 @@ static u32 get(const volatile u8 *a, u32 note, u32 width)
     u32 bit = (note & 15u) * width;
     return a[bit >> 3] >> (bit & 7u) & ((1u << width) - 1u);
 }
-static u32 get_max(const volatile u8 *a, u32 note, u32 width, u32 max) /* unknown values count as 0 */
-{
-    u32 v = get(a, note, width);
-    return v > max ? 0 : v;
-}
 static void put(volatile u8 *a, u32 note, u32 width, u32 v)
 {
     u32 bit = (note & 15u) * width;

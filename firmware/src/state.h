@@ -15,6 +15,8 @@ struct extras {
     u8 lfo_depth[8]; /* per note 4 bits: 1..13 */
     u8 lfo_check;
 };
+/* The same for one note, unpacked; the order is that of fx_table in player.c */
+struct fx { u8 cut, sub, fx, vib, punch, lfo, lfo_depth, move; } __attribute__((aligned(4)));
 enum { MOVE_NONE, MOVE_SLIDE, MOVE_OPEN, MOVE_CLOSE };
 enum { TIME_IDLE, TIME_PRESSED, TIME_LONG };
 enum { LIVE_BUSY, LIVE_IDLE, LIVE_FX, LIVE_SUB, LIVE_PLAY }; /* see live_mode() */
@@ -37,14 +39,14 @@ struct state {
     /* the note being entered or, once released, the last one entered */
     u8 ed_len;                 /* in steps */
     u8 ed_slide;
-    u8 ed_cut;
+    struct fx ed;
+    u8 ed_acc;
+    u8 ed_semi;                /* 0..12 */
     /* letting it hear */
     volatile u8 preview;       /* step entry lets a note sound */
     /* the sounding note */
-    volatile u8 vib;           /* of the sounding note */
-    u8 note_ix;                /* number of the sounding note in the pattern */
+    u8 sounding;               /* the step is not a rest */
     /* cutoff movement and filter */
-    volatile u8 move;          /* of the sounding note, MOVE_ */
     volatile u8 mv_step;       /* steps into the movement */
     u8 filter_on;              /* this note opens the filter */
     volatile u8 ring_on;
@@ -53,18 +55,15 @@ struct state {
     volatile u8 rep_count;     /* repeats per step, 0 = off */
     volatile u8 rep_on_due;    /* note on to be sent from the main loop */
     volatile u8 rep_off_due;   /* note off to be sent from the main loop */
-    volatile u8 rep_grace;     /* 100 us in which PLAYING may still be 0 */
-    /* punch */
-    volatile u8 punch_t;       /* 100 us since the start of a punch, 0 = none */
     /* MIDI */
     volatile u8 cc_next;       /* controller to be sent next, 0 = none */
-    volatile u8 midi_note;
-    volatile u8 midi_vel;
-    volatile u8 cc_on;         /* the receiver has a cutoff from us */
+    u8 cc_val;
+    u8 cc_wait;
     /* punch-in FX */
     u8 live_punch;             /* 0x80 + punch for every note */
     volatile u8 hit;           /* key of the one-shot in this step */
-    volatile u8 hit_next;      /* key of the one-shot waiting for a note */
+    u8 live_fx_key;            /* held with DOWN, 0 = none */
+    u8 live_sub_key;           /* held with UP */
     /* ---- 16 and 32 bits ---- */
     volatile u16 since;        /* 100 us since the start of the step or preview */
     volatile u16 step_len;     /* last step measured, for an external clock */
@@ -88,41 +87,32 @@ struct state {
     /* step entry */
     u8 open_key;               /* the note key held */
     /* the note being entered or, once released, the last one entered */
-    u8 ed_acc;
-    u8 ed_semi;                /* 0..12 */
     signed char ed_oct;
-    u8 ed_sub;
-    u8 ed_fx;
-    u8 ed_move;
-    u8 ed_vib;
-    u8 ed_lfo;
-    u8 ed_lfo_depth;
-    u8 ed_punch;
     /* letting it hear */
     u8 released;               /* preview: key is up, the note may end */
     /* the sounding note */
-    u8 sounding;               /* the step is not a rest */
+    struct fx now;             /* of the sounding note */
     volatile u8 note;          /* sounding note */
-    u8 lfo;                    /* speed for the sounding note, 0 = it hears no LFO */
-    u8 lfo_depth;              /* same */
     /* cutoff movement and filter */
     u8 mv_from;
     u8 mv_to;
     u8 mv_steps;               /* length of the movement */
     volatile u8 filter_ours;   /* we changed the filter CV */
     /* repeats of the gate */
+    volatile u8 rep_grace;     /* 100 us in which PLAYING may still be 0 */
     volatile u8 rep_edge;      /* 2 per repeat, even = gate on */
     /* punch */
+    volatile u8 punch_t;       /* 100 us since the start of a punch, 0 = none */
     u8 punch;                  /* running punch */
     /* MIDI */
+    volatile u8 midi_note;
+    volatile u8 midi_vel;
+    volatile u8 cc_on;         /* the receiver has a cutoff from us */
     volatile u8 cc_last;
     u8 lfo_last;               /* speed at which it runs on under notes without LFO */
-    u8 cc_val;
-    u8 cc_wait;
     /* punch-in FX */
-    u8 live_fx_key;            /* held with DOWN, 0 = none */
+    volatile u8 hit_next;      /* key of the one-shot waiting for a note */
     u8 live_lfo;               /* LFO speed for every note */
-    u8 live_sub_key;           /* held with UP */
     u32 fm_set;                /* pitch CV as FM last wrote it */
     volatile int fm_off;       /* part of it that is FM, 0 = no FM */
     u32 spare[0];              /* room for new fields: x keeps its place */

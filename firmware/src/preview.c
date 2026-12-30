@@ -15,40 +15,31 @@ static void cutoff_both(int on, u32 v) /* the filter and MIDI */
 }
 static void preview_filter(void) /* a slide has no next note yet and stays where it is */
 {
-    move_start(S.ed_move, S.ed_cut, S.ed_cut);
+    S.now = S.ed;
+    move_start(S.now.cut);
     cutoff_both(S.filter_on, filter_level(0, step_ticks()));
 }
 static void preview(void)
 {
-    u32 note = ed_note(), vel = S.ed_acc ? VEL_ACC : VEL_NORM;
-    punch_wait();
-    S.vib = S.ed_vib;
-    S.lfo = S.ed_lfo;
-    S.lfo_depth = S.ed_lfo_depth;
-    repeats_stop();
-    if (S.preview) { st_note_off(S.midi_note); if (S.ed_sub) gate_off(); }
-    st_set_note(note);
-    modulate(note, S.ed_fx);
+    u32 note = ed_note();
+    S.now = S.ed;
+    S.since = 0;
+    if (S.preview && S.now.sub) gate_off();
+    sound(note, S.now.cut);
     st_gate_on(0x19);
     if (S.ed_acc) accent_on(); else accent_off();
-    S.since = 0;
-    S.note = (u8)note;
-    preview_filter();
-    st_note_on(note, vel);
-    S.midi_note = (u8)(note + 12u);
-    S.midi_vel = (u8)vel;
+    note_out(note, S.ed_acc ? VEL_ACC : VEL_NORM, 0);
     S.preview = 1; S.released = 0;
-    punch_start(note, S.ed_punch);
-    if (S.ed_sub) repeats_start(S.ed_sub, step_ticks());
+    if (S.now.sub) repeats_start(S.now.sub, step_ticks());
 }
 static void quiet(void) /* everything the add-on does to the sound back to stock */
 {
     S.hit_next = S.hit = 0;
     punch_wait();
-    if (S.vib) pitch(0);
-    S.vib = 0;
+    if (S.now.vib) pitch(0);
+    S.now.vib = 0;
     modulate(0, 0);
-    S.move = MOVE_NONE; S.mv_from = 0; S.lfo_phase = 0;
+    S.now.move = MOVE_NONE; S.mv_from = 0; S.lfo_phase = 0;
     cutoff_both(0, 0);
 }
 static void preview_stop(void)

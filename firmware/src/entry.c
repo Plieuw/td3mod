@@ -2,35 +2,19 @@
 
 static int held(u32 id) { return KEY(id) >= 3; }
 
-/* ---- the note being edited and its place in the extras ---- */
-#define ATTR(packed, field, width, max) { offsetof(struct extras, packed), offsetof(struct state, field), (width) << 4 | (max) }
-static const u8 attrs[][3] = {
-    ATTR(cut, ed_cut, 4, 13), ATTR(sub, ed_sub, 4, SUB_MAX), ATTR(fx, ed_fx, 4, FX_MAX), ATTR(vib, ed_vib, 1, 1),
-    ATTR(punch, ed_punch, 4, 15), ATTR(lfo, ed_lfo, 4, LFO_MAX), ATTR(lfo_depth, ed_lfo_depth, 4, 13),
-    ATTR(move, ed_move, 2, 3)
-};
-enum { ATTR_LOAD, ATTR_STORE, ATTR_CLEAR };
-static __attribute__((noinline, noclone)) void ed_attrs(u32 n, int what)
-{
-    for (const u8 *a = attrs[0]; a != attrs[sizeof attrs / sizeof attrs[0]]; a += 3) {
-        volatile u8 *packed = (volatile u8 *)&S.x + a[0], *field = (volatile u8 *)&S + a[1];
-        u32 width = a[2] >> 4;
-        if (what == ATTR_STORE) put(packed, n, width, *field);
-        else *field = what == ATTR_CLEAR ? 0 : (u8)get_max(packed, n, width, a[2] & 15u);
-    }
-}
+/* ---- the note being edited ---- */
 static void ed_clear(void)
 {
     S.ed_oct = 0; S.ed_acc = S.ed_slide = 0;
     S.ed_len = 1;
-    ed_attrs(0, ATTR_CLEAR);
+    zero(&S.ed, sizeof S.ed);
 }
 static void ed_store(u32 n)
 {
     PAT_NOTE[n] = (u8)(ed_note() | (S.ed_semi == 12 ? 0x80u : 0)); /* stock marks the high C key */
     PAT_ACC[n] = S.ed_acc;
     PAT_SLIDE[n] = S.ed_slide;
-    ed_attrs(n, ATTR_STORE);
+    fx_store(n);
     DIRTY = 1;
 }
 static void ed_load(u32 n) /* the last note, just before pos */
@@ -41,7 +25,7 @@ static void ed_load(u32 n) /* the last note, just before pos */
     S.ed_oct = (signed char)((int)((note & 0x7fu) - semi) / 12 - 2);
     S.ed_acc = PAT_ACC[n];
     S.ed_slide = PAT_SLIDE[n];
-    ed_attrs(n, ATTR_LOAD);
+    fx_load(&S.ed, n);
     S.ed_len = 1;
     while (step) {
         u32 kind = step_kind(--step);
@@ -128,18 +112,18 @@ static void leave(void)
 /* ---- changes to the note ---- */
 static void set_cut(int cut)
 {
-    S.ed_cut = (u8)(cut < 1 ? 1 : cut > 13 ? 13 : cut);
+    S.ed.cut = (u8)(cut < 1 ? 1 : cut > 13 ? 13 : cut);
     if (S.open) preview_filter(); else edited(); /* a held note only moves the filter */
 }
 #define TAP_LFO 0x80u /* in tap_key: ACCENT / TIME pressed with FUNCTION */
 static void set_lfo(int depth, u32 key) /* key 1..13, or 0: the next one */
 {
     if (!S.open && !S.notes) return;
-    if (depth) S.ed_lfo_depth = (u8)(key ? key : S.ed_lfo_depth > 12 ? 4 : S.ed_lfo_depth + 3u);
-    else S.ed_lfo = (u8)(key ? key - 1u : S.ed_lfo < LFO_MAX ? S.ed_lfo + 1u : 0);
+    if (depth) S.ed.lfo_depth = (u8)(key ? key : S.ed.lfo_depth > 12 ? 4 : S.ed.lfo_depth + 3u);
+    else S.ed.lfo = (u8)(key ? key - 1u : S.ed.lfo < LFO_MAX ? S.ed.lfo + 1u : 0);
     /* the first one chosen brings a usual value for the other */
-    if (!S.ed_lfo_depth) S.ed_lfo_depth = LFO_HALF;
-    if (depth && !S.ed_lfo && S.ed_sub < FM) S.ed_lfo = LFO_16;
+    if (!S.ed.lfo_depth) S.ed.lfo_depth = LFO_HALF;
+    if (depth && !S.ed.lfo && S.ed.sub < FM) S.ed.lfo = LFO_16;
     edited();
 }
 /* a punch with the level of the held button changed: C off, D, E, F and up */
@@ -162,11 +146,11 @@ static int fn_down(u32 id) /* with FUNCTION: cutoff; gives 0 if the key does the
     }
     if (IS_NOTE_KEY(id) && (held(K_ACC) || held(K_TIME))) { set_lfo(held(K_TIME), id - K_LOW_C + 1u); return 1; }
     S.lfo_view = 0;
-    if (id == K_SLIDE) { S.ed_move = (S.ed_move + 1u) & 3u; edited(); }
+    if (id == K_SLIDE) { S.ed.move = (S.ed.move + 1u) & 3u; edited(); }
     else if (IS_NOTE_KEY(id)) set_cut((int)(id - K_LOW_C + 1u));
     else if (id == K_DOWN || id == K_UP) {
         S.octave_key = 0;
-        set_cut(S.ed_cut ? S.ed_cut + (id == K_UP ? 1 : -1) : S.ed_semi + 1);
+        set_cut(S.ed.cut ? S.ed.cut + (id == K_UP ? 1 : -1) : S.ed_semi + 1);
     }
     else return 0;
     return 1;
@@ -176,15 +160,15 @@ static void note_key_down(u32 id)
     u32 semi = id - K_LOW_C;
     if (held(K_UP)) {
         S.octave_key = 0;
-        if (id != K_LOW_CIS) { S.ed_sub = (u8)key_sub(id); edited(); }
+        if (id != K_LOW_CIS) { S.ed.sub = (u8)key_sub(id); edited(); }
     } else if (held(K_DOWN)) {
         S.octave_key = 0;
         int listen = S.fresh && !S.open; /* nothing entered yet: only let it hear, on a low C */
         if (listen) { ed_clear(); S.ed_semi = 0; }
-        S.ed_fx = (u8)semi;
+        S.ed.fx = (u8)semi;
         if (listen) preview(); else edited();
     } else if (held(K_ACC) || held(K_SLIDE)) {
-        S.ed_punch = punch_level(S.ed_punch, semi);
+        S.ed.punch = punch_level(S.ed.punch, semi);
         edited();
     } else {
         commit();
@@ -206,7 +190,7 @@ static int entry_down(u32 id)
     switch (id) {
     case K_DOWN: case K_UP:
         S.octave_key = (u8)id; /* octave on release, unless used with a key */
-        if (KEY(K_DOWN + K_UP - id) > 3) { S.octave_key = 0; S.ed_vib ^= 1; edited(); } /* both: vibrato */
+        if (KEY(K_DOWN + K_UP - id) > 3) { S.octave_key = 0; S.ed.vib ^= 1; edited(); } /* both: vibrato */
         break;
     case K_ACC: case K_SLIDE:
         S.tap_key = (u8)id; /* on / off on release, unless used with a key */
@@ -264,23 +248,23 @@ static void entry_leds(void)
     if (S.open || S.notes) { /* the chosen key for the button that is held */
         if (fn) {
             static const u8 move[4] = { 0, LED_SLIDE >> 4, LED_UP >> 4, LED_DOWN >> 4 };
-            if (S.ed_cut && !S.lfo_view) w |= LED_KEY(S.ed_cut - 1u);
-            w |= (u32)move[S.ed_move] << 4;
+            if (S.ed.cut && !S.lfo_view) w |= LED_KEY(S.ed.cut - 1u);
+            w |= (u32)move[S.ed.move] << 4;
         }
-        else if (held(K_DOWN)) w |= LED_KEY(S.ed_fx);
-        else if (held(K_UP)) w |= LED_KEY(S.ed_sub ? S.ed_sub + 1u : 0);
+        else if (held(K_DOWN)) w |= LED_KEY(S.ed.fx);
+        else if (held(K_UP)) w |= LED_KEY(S.ed.sub ? S.ed.sub + 1u : 0);
         else if (S.open) w |= LED_KEY(S.ed_semi);
     }
     if (S.lfo_view && fn) {
-        if (S.ed_lfo) w |= LED_ACC;
-        w |= LED_KEY(S.lfo_view == 1 ? S.ed_lfo : S.ed_lfo_depth ? S.ed_lfo_depth - 1u : 0);
+        if (S.ed.lfo) w |= LED_ACC;
+        w |= LED_KEY(S.lfo_view == 1 ? S.ed.lfo : S.ed.lfo_depth ? S.ed.lfo_depth - 1u : 0);
     } else if (S.open && !fn) {
         if (S.ed_acc) w |= LED_ACC;
         if (S.ed_slide) w |= LED_SLIDE;
-        if (S.ed_cut) w |= LED_FN;
+        if (S.ed.cut) w |= LED_FN;
         if (S.ed_oct > 0) w |= LED_UP;
         if (S.ed_oct < 0) w |= LED_DOWN;
-        if (S.ed_vib) w |= LED_UP | LED_DOWN;
+        if (S.ed.vib) w |= LED_UP | LED_DOWN;
     } else if (S.time_state == TIME_LONG && S.notes && S.ed_slide) w |= LED_SLIDE;
     LEDS = w;
 }
